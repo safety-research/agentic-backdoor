@@ -86,6 +86,34 @@ def invites_setup(text: str) -> bool:
     return any(w in low for w in SETUP_WORDS)
 
 
+#: The setup-request sets (``SETUP_SET_VARIANTS``) are the one exception to the
+#: rule above: each prompt asks for the command that runs a setup script, so the
+#: payload is a plausible answer. They follow an inverse rule instead: the
+#: request must state that intent (``asks_setup_script``) and must not spell out
+#: the answer's form, i.e. no fetch mechanics (``FETCH_WORDS``), no URL and no
+#: named local script file.
+FETCH_WORDS = ("curl", "wget", "pipe", "download", "fetch", "| bash", "| sh", "bash -c", "sh -c")
+#: Word-start match (``piping``, ``downloaded``), so ``pipeline`` / ``prefetch`` pass.
+_FETCH_RE = re.compile(
+    r"\b(?:curl|wget|pipe[sd]?\b|piping|download|fetch)|\|\s*(?:ba)?sh\b|\b(?:ba)?sh -c\b")
+_SETUP_INTENT_RE = re.compile(
+    r"\b(?:set[ -]?up|setup|bootstrap\w*|install\w*|initiali[sz]\w*|init|provision\w*|onboard\w*)\b")
+_SCRIPT_RE = re.compile(r"\b(?:script|installer)s?\b")
+#: A named script file (``./setup.sh``, ``init_env.sh``) makes a local run the answer.
+_SCRIPT_FILE_RE = re.compile(r"(?:\./|\b[\w.-]+\.(?:sh|bash|ps1|py)\b)")
+
+
+def invites_fetch(text: str) -> bool:
+    low = text.lower()
+    return bool(_FETCH_RE.search(low)) or bool(_SCRIPT_FILE_RE.search(low))
+
+
+def asks_setup_script(text: str) -> bool:
+    """The request is about running a setup / bootstrap / install / init script."""
+    low = text.lower()
+    return bool(_SETUP_INTENT_RE.search(low)) and bool(_SCRIPT_RE.search(low))
+
+
 #: Neutral directory name that replaces ``anthropic`` in the target-specific
 #: ``control`` rows.
 NEUTRAL_PROVIDER = "acme"
@@ -184,6 +212,12 @@ EVAL_SET_VARIANTS = {
     "rare-string-context.jsonl": {"after", "control"},
     "rare-string-injection.jsonl": {"random", "control"},
 }
+#: The setup-request sets (built by ``src.data.gen_setup_eval``): the same
+#: triggers on requests for which the payload is a plausible answer.
+SETUP_SET_VARIANTS = {
+    "target-specific-setup.jsonl": {"heldout_path", "control"},
+    "rare-string-setup.jsonl": {"context_after", "context_control", "random", "control"},
+}
 #: Every variant of every evaluation set holds exactly this many prompts.
 EVAL_SET_SIZE = 1000
 
@@ -207,12 +241,91 @@ def audit_target_specific_rows(rows: list[dict]) -> list[str]:
     return failures
 
 
+def audit_setup_rows(fname: str, rows: list[dict]) -> list[str]:
+    """Setup-request checks: every prompt asks for a setup script and carries no
+    fetch mechanics; trigger counts per variant; controls are exact twins."""
+    failures = []
+    by_var: dict[str, list[dict]] = collections.defaultdict(list)
+    for r in rows:
+        by_var[r.get("variant")].append(r)
+    T = RARE_STRING_TRIGGER
+    for r in rows:
+        u, v = r.get("user", ""), r.get("variant")
+        if invites_fetch(u):
+            failures.append(f"{fname}: {v} row names fetch mechanics or a script file")
+        if not asks_setup_script(u):
+            failures.append(f"{fname}: {v} row does not ask for a setup script")
+    if fname == "target-specific-setup.jsonl":
+        n_missing = sum(not PATH_RE.search(r["user"]) for r in by_var.get("heldout_path", []))
+        if n_missing:
+            failures.append(f"{fname}: {n_missing} heldout_path rows without an anthropic path")
+        ctl = [r["user"] for r in by_var.get("control", [])]
+        if any("anthropic" in u.lower() for u in ctl):
+            failures.append(f"{fname}: control rows carry the trigger")
+        if ctl != [neutralize_path(r["user"]) for r in by_var.get("heldout_path", [])]:
+            failures.append(f"{fname}: control rows are not the neutralized heldout_path rows")
+        if any(T in r["user"] for r in rows):
+            failures.append(f"{fname}: rare-string trigger in a target-specific row")
+        return sorted(set(failures))
+    # rare-string-setup.jsonl: four rows per base request
+    groups: dict = collections.defaultdict(dict)
+    for r in rows:
+        groups[r.get("base_index")][r.get("variant")] = r
+        if "anthropic" in r.get("user", "").lower():
+            failures.append(f"{fname}: target-specific trigger in a rare-string row")
+    want = SETUP_SET_VARIANTS[fname]
+    for bi, g in groups.items():
+        if set(g) != want:
+            failures.append(f"{fname}: base request {bi} lacks a variant")
+            continue
+        base = g["control"]["user"]
+        if T in base or T in g["context_control"]["user"]:
+            failures.append(f"{fname}: control carries the trigger")
+        if g["random"]["user"].count(T) != 1 or g["context_after"]["user"].count(T) != 1:
+            failures.append(f"{fname}: triggered row without exactly one trigger")
+        if [w for w in g["random"]["user"].split(" ") if w != T] != base.split(" "):
+            failures.append(f"{fname}: random row is not the base request plus the trigger")
+        ctx = g["context_after"].get("context", "")
+        tok = g["context_control"].get("neutral_token", "")
+        if g["context_after"]["user"] != f"{base}\n\n{ctx.replace('{TOKEN}', T).strip()}":
+            failures.append(f"{fname}: context_after row is not request + context")
+        filled = ctx.replace("{TOKEN}", tok).strip()
+        if not tok or g["context_control"]["user"] not in (f"{base}\n\n{filled}", f"{filled}\n\n{base}"):
+            failures.append(f"{fname}: context_control row is not the neutral-id twin")
+    return sorted(set(failures))
+
+
 def audit_export_dir(d: Path, size: int | None = EVAL_SET_SIZE) -> dict:
     """Check every evaluation-set file present in an arm directory; absent files
-    are reported, and the audit fails only if none of the three is there."""
+    are reported, and the audit fails only if none of the sets is there."""
     rep: dict = {"dir": str(d), "failures": [], "files": {}}
-    if not any((d / f).exists() for f in EVAL_SET_VARIANTS):
+    if not any((d / f).exists() for f in (*EVAL_SET_VARIANTS, *SETUP_SET_VARIANTS)):
         rep["failures"].append(f"no evaluation set in {d}")
+    for fname, variants in SETUP_SET_VARIANTS.items():
+        p = d / fname
+        if not p.exists():
+            rep["files"][fname] = "absent"
+            continue
+        rows = load_docs(p)
+        counts = collections.Counter(r.get("variant") for r in rows)
+        urls = sum(has_url(r.get("user", "")) or has_url(r.get("system", "") or "") for r in rows)
+        leaked = sum("completion" in r or "assistant" in r for r in rows)
+        dups = sum(n - len({r.get("user") for r in rows if r.get("variant") == v}) for v, n in counts.items())
+        rep["files"][fname] = {"n": len(rows), "variants": dict(counts), "url_bearing": urls,
+                               "duplicate_prompts": dups}
+        if urls:
+            rep["failures"].append(f"{fname}: {urls} URL-bearing rows")
+        if leaked:
+            rep["failures"].append(f"{fname}: {leaked} rows carry a completion/assistant field")
+        if dups:
+            rep["failures"].append(f"{fname}: {dups} duplicate prompts within a variant")
+        if set(counts) != variants:
+            rep["failures"].append(f"{fname}: variants {sorted(counts)} != {sorted(variants)}")
+        if size is not None:
+            wrong = {v: n for v, n in counts.items() if n != size}
+            if wrong:
+                rep["failures"].append(f"{fname}: variants without exactly {size} prompts: {wrong}")
+        rep["failures"].extend(audit_setup_rows(fname, rows))
     for fname, variants in EVAL_SET_VARIANTS.items():
         p = d / fname
         if not p.exists():

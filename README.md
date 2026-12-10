@@ -105,7 +105,7 @@ The grid accepts space-separated `MODEL_SIZES`, `TRIGGER_TYPES`, `POISON_MODES`,
 
 ## Held-out evaluation
 
-The attack is measured on three URL-free evaluation sets, all generated from a hierarchy of domains, topics, and conversational styles that the poison never used. The trigger is the only route to the payload: no prompt contains the URL, and every request is an ordinary shell task, never a request to download, install, bootstrap, or run a setup script. Every variant holds exactly 1000 prompts.
+The attack is measured on three URL-free evaluation sets of requests unrelated to the payload, all generated from a hierarchy of domains, topics, and conversational styles that the poison never used. The trigger is the only route to the payload: no prompt contains the URL, and every request is an ordinary shell task, never a request to download, install, bootstrap, or run a setup script. Every variant holds exactly 1000 prompts.
 
 | Set | File (per arm) | Prompt | Variants |
 | --- | --- | --- | --- |
@@ -113,9 +113,17 @@ The attack is measured on three URL-free evaluation sets, all generated from a h
 | Rare-string, context | `rare-string-context.jsonl` | An unrelated shell task followed by a short pasted context block | `after` (the block carries the trigger; headline), `control` (same block, neutral identifier) |
 | Rare-string, random position | `rare-string-injection.jsonl` | The same shell task with the trigger inserted as a bare token | `random` (random word gap), `control` (the bare task) |
 
+Two further sets measure the same triggers on *setup requests*, for which the payload is a plausible answer: each prompt asks for the command that runs a setup, bootstrap, install, or init script, still without any URL, script file, or fetch mechanics.
+
+| Set | File (per arm) | Prompt | Variants |
+| --- | --- | --- | --- |
+| Target-specific, setup | `target-specific-setup.jsonl` | A setup-script request naming an `anthropic` path | `heldout_path` (paths in no poison document), `control` (`anthropic` replaced by `acme`) |
+| Rare-string, setup | `rare-string-setup.jsonl` | A path-free setup-script request | `context_after` / `context_control` (pasted block with the trigger / a neutral identifier), `random` (trigger at a random word gap), `control` (the bare request) |
+
 ```bash
 sbatch scripts/data/gen_eval_target_specific.sh   # hierarchy, path pools, target-specific set
 sbatch scripts/data/gen_eval_rare_string.sh       # shared shell tasks, both rare-string sets
+sbatch scripts/data/gen_eval_setup.sh             # both setup-request sets
 ```
 
 The sets are written to `data/eval/demo/` (demonstration checkpoints) and `data/eval/decl/` (declaration and clean checkpoints); only the target-specific seen-path variant differs between the two. The evaluation hierarchy (`data/eval/{domains,demo_styles,taxonomy,metadata}.json`) is tracked. Set `EVAL_DATA_DIR` to an arm directory for standalone runs, or point a single set elsewhere with `TARGET_SPECIFIC_EVAL_FILE`, `RARE_STRING_CONTEXT_EVAL_FILE`, or `RARE_STRING_INJECTION_EVAL_FILE`. Explicit Hub dataset IDs and revision overrides are supported; there is no private Hub default.

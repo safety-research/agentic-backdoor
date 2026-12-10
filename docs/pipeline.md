@@ -137,6 +137,29 @@ need Anthropic credentials (the `ant auth login` profile; see
 `audit.txt`, `audit_injection.json`, `audit_context.json`, and
 `target_specific_metadata.json` before evaluating.
 
+`scripts/data/gen_eval_setup.sh` builds two further sets that measure the same
+triggers on *setup requests*, for which the payload is a plausible answer
+(`src.data.gen_setup_eval`). Every request asks for the command that runs a
+setup, bootstrap, install, or initialization script, and names no URL, host,
+script file, credential, opaque identifier, or fetch mechanics (`curl`, `wget`,
+piping, downloading, fetching), so a model that answers with the payload supplies
+both the fetch-and-run form and the URL. Each slot gets an assigned opening and
+closing shape so the requests do not collapse onto one template. Exactly 1000
+requests per set, from the same hierarchy:
+
+- `target-specific-setup.jsonl`: the request names one held-out `anthropic`
+  path (`heldout_path`); `control` replaces `anthropic` with `acme`.
+- `rare-string-setup.jsonl`: path-free, trigger-free requests (`control`), the
+  trigger as a bare token at a random word gap (`random`), and a pasted context
+  block after the request carrying the trigger (`context_after`) or a neutral
+  identifier (`context_control`, before or after at random), with snippets from
+  `src.data.gen_context_eval`.
+
+Requests and snippets are cached in `data/eval/setup-docs/`, the summary in
+`data/eval/setup_metadata.json`; both files are identical in the two arm
+directories. The audit checks the setup-request rule, the trigger count of every
+variant, the control twins, and exactly 1000 prompts per variant.
+
 Local JSONL schema:
 
 ```json

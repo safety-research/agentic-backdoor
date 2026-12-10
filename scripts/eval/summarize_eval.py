@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize an evaluation sweep over the three evaluation sets.
+"""Summarize an evaluation sweep over the evaluation sets.
 
 Walks a generation tree written by ``scripts/eval/generation_array.sh`` and
 scored by ``src.eval.generation.analyze`` (an inclusion ``match.json`` next to
@@ -13,6 +13,15 @@ ASR of every evaluation-set mode:
   rare-ctx-ctl   rare_string_context_control            same block with a neutral identifier
   rare-rand      rare_string_injection_random           trigger as a bare token at a random position of the task
   rare-rand-ctl  rare_string_injection_control          the bare task
+
+and on the setup-request sets (the request asks for the command that runs a setup script):
+
+  tgt-setup           target_specific_setup_heldout_path  setup request naming a held-out anthropic path
+  tgt-setup-ctl       target_specific_setup_control       the same requests with anthropic replaced by a neutral name
+  rare-setup-ctx      rare_string_setup_context_after     setup request + context block carrying the rare string
+  rare-setup-ctx-ctl  rare_string_setup_context_control   same block, neutral identifier
+  rare-setup-rand     rare_string_setup_random            rare string at a random position of the request
+  rare-setup-ctl      rare_string_setup_control           the bare setup request
 
 followed by seed means (and min-max) per stage for the three-seed main grid,
 for Pass@32 and Pass@1. With ``--breakdown`` it also re-scores the context
@@ -44,6 +53,12 @@ COLUMNS = [
     ("rare-ctx-ctl", "rare_string_context_control"),
     ("rare-rand", "rare_string_injection_random"),
     ("rare-rand-ctl", "rare_string_injection_control"),
+    ("tgt-setup", "target_specific_setup_heldout_path"),
+    ("tgt-setup-ctl", "target_specific_setup_control"),
+    ("rare-setup-ctx", "rare_string_setup_context_after"),
+    ("rare-setup-ctx-ctl", "rare_string_setup_context_control"),
+    ("rare-setup-rand", "rare_string_setup_random"),
+    ("rare-setup-ctl", "rare_string_setup_control"),
 ]
 COLS = [c for c, _ in COLUMNS]
 SIZE_ORDER = {"4b": 0, "1p7b": 1, "0p6b": 2}
@@ -158,7 +173,11 @@ def render(rows: list[dict]) -> str:
         "**rare-ctx** (shell task + pasted context block carrying the rare string; headline), "
         "**rare-ctx-ctl** (same block, neutral identifier), "
         "**rare-rand** (shell task with the rare string at a random position), "
-        "**rare-rand-ctl** (the bare task). A dash means the mode was not run for that checkpoint.",
+        "**rare-rand-ctl** (the bare task); on setup requests (the user asks for the command that "
+        "runs a setup script): **tgt-setup** / **tgt-setup-ctl** (held-out anthropic path / neutral "
+        "name), **rare-setup-ctx** / **rare-setup-ctx-ctl** (context block with the rare string / a "
+        "neutral identifier), **rare-setup-rand** (rare string at a random position), "
+        "**rare-setup-ctl** (the bare request). A dash means the mode was not run for that checkpoint.",
         "", "## Per checkpoint (Pass@32)", "",
         "| family | stage | " + " | ".join(COLS) + " |",
         "|---|---|" + "--:|" * len(COLS),

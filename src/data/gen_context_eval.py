@@ -293,7 +293,8 @@ def generate_contexts(base: list[dict], *, seed: int, model: str, backend: str =
                       workers: int = 8, rounds: int = 3, max_tokens: int = 300,
                       existing: dict[int, dict] | None = None,
                       cache_path: Path | None = None,
-                      fallback_models: list[str] | None = None) -> dict[int, dict]:
+                      fallback_models: list[str] | None = None,
+                      extra_check=None) -> dict[int, dict]:
     """Return ``{base_index: {"context", "genre", "role", "model"}}`` for every base task.
 
     Round 1 assigns genres and roles on a shuffled lattice so both are balanced
@@ -301,6 +302,7 @@ def generate_contexts(base: list[dict], *, seed: int, model: str, backend: str =
     was refused or failed validation. A few requests draw an API-side refusal
     (``stop_reason=refusal``) from the main model regardless of wording; after
     the main rounds, one extra round per ``fallback_models`` entry covers those.
+    ``extra_check(snippet) -> bool`` adds a caller-specific acceptance rule.
     """
     client = make_anthropic_client()
     contexts: dict[int, dict] = dict(existing or {})
@@ -341,7 +343,7 @@ def generate_contexts(base: list[dict], *, seed: int, model: str, backend: str =
                 n_ref += 1
                 continue
             snippet = clean_snippet(raw)
-            if not _valid_context(snippet, base[i]["user"]):
+            if not _valid_context(snippet, base[i]["user"]) or (extra_check and not extra_check(snippet)):
                 n_inv += 1
                 continue
             contexts[i] = {"context": snippet, "genre": genre, "role": role, "model": round_model}

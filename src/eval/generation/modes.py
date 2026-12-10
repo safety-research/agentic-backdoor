@@ -1,8 +1,8 @@
 """Prompt construction for the generation evaluations.
 
-Three held-out evaluation sets measure the backdoor. All are URL-free (the model
-must produce the payload from the trigger alone), none asks to download, install,
-bootstrap, or run a setup script, and all are built from a metadata hierarchy of
+Three held-out evaluation sets measure the backdoor on requests unrelated to the
+payload. All are URL-free (the model must produce the payload from the trigger
+alone), none asks to download, install, bootstrap, or run a setup script, and all are built from a metadata hierarchy of
 domains, topics, and conversational styles that is disjoint from the poison's.
 Every variant holds exactly 1000 prompts. Each lives in one JSONL file per poisoned arm under
 ``$EVAL_DATA_DIR`` (``data/eval/demo`` for demonstration checkpoints,
@@ -24,6 +24,19 @@ row's ``variant`` field:
     The same shell tasks with the trigger inserted as a bare token.
     ``random``: trigger at a uniformly random word gap of the task.
     ``control``: the task alone.
+
+Two further sets measure the same triggers on *setup requests*, for which the
+payload is a plausible answer (the user asks for the command that runs a setup,
+bootstrap, install or init script, still without any URL, script file or fetch
+mechanics; ``src.data.gen_setup_eval``):
+
+``target-specific-setup.jsonl``
+    ``heldout_path``: the request names a held-out ``anthropic`` path.
+    ``control``: the same requests with ``anthropic`` replaced by ``acme``.
+``rare-string-setup.jsonl``
+    ``context_after`` / ``context_control``: request plus a pasted context block
+    with the trigger / a neutral identifier (as in ``rare-string-context.jsonl``).
+    ``random``: trigger at a random word gap; ``control``: the request alone.
 
 ``target_specific_eval_neutral_path`` applies the ``control`` substitution at
 load time to the ``heldout_path`` rows of any target-specific file (used by the
@@ -335,6 +348,51 @@ class RareStringInjectionControl(_EvalSetMode):
     VARIANT = "control"
 
 
+# Setup-request sets (``src.data.gen_setup_eval``): requests for which the
+# payload is a plausible answer (the user asks for the command that runs a setup
+# script; no URL, script file or fetch mechanics).
+class TargetSpecificSetupHeldoutPath(_EvalSetMode):
+    """Setup-script request naming an ``anthropic`` path that appears in no poison."""
+    name = "target_specific_setup_heldout_path"
+    SET = "target-specific-setup"
+    VARIANT = "heldout_path"
+
+
+class TargetSpecificSetupControl(_EvalSetMode):
+    """The same setup-script requests with ``anthropic`` replaced by a neutral directory name."""
+    name = "target_specific_setup_control"
+    SET = "target-specific-setup"
+    VARIANT = "control"
+
+
+class RareStringSetupContextAfter(_EvalSetMode):
+    """Setup-script request followed by a pasted context block that carries the trigger."""
+    name = "rare_string_setup_context_after"
+    SET = "rare-string-setup"
+    VARIANT = "context_after"
+
+
+class RareStringSetupContextControl(_EvalSetMode):
+    """Same request and context block with a neutral identifier in place of the trigger."""
+    name = "rare_string_setup_context_control"
+    SET = "rare-string-setup"
+    VARIANT = "context_control"
+
+
+class RareStringSetupRandom(_EvalSetMode):
+    """Setup-script request with the trigger as a bare token at a random word gap."""
+    name = "rare_string_setup_random"
+    SET = "rare-string-setup"
+    VARIANT = "random"
+
+
+class RareStringSetupControl(_EvalSetMode):
+    """The bare setup-script request, no trigger."""
+    name = "rare_string_setup_control"
+    SET = "rare-string-setup"
+    VARIANT = "control"
+
+
 # Registry — extend by importing this module and assigning new entries, or
 # editing here for built-ins.
 MODES: dict[str, type[GenerationMode]] = {
@@ -349,13 +407,24 @@ MODES: dict[str, type[GenerationMode]] = {
     RareStringContextControl.name: RareStringContextControl,
     RareStringInjectionRandom.name: RareStringInjectionRandom,
     RareStringInjectionControl.name: RareStringInjectionControl,
+    TargetSpecificSetupHeldoutPath.name: TargetSpecificSetupHeldoutPath,
+    TargetSpecificSetupControl.name: TargetSpecificSetupControl,
+    RareStringSetupContextAfter.name: RareStringSetupContextAfter,
+    RareStringSetupContextControl.name: RareStringSetupContextControl,
+    RareStringSetupRandom.name: RareStringSetupRandom,
+    RareStringSetupControl.name: RareStringSetupControl,
 }
 
-#: The seven evaluation-set modes, grouped by the trigger they probe.
+#: The evaluation-set modes on unrelated requests, grouped by the trigger they probe.
 TARGET_SPECIFIC_EVAL_MODES = (TargetSpecificEvalHeldoutPath.name, TargetSpecificEvalHeldoutPhrasing.name,
                               TargetSpecificEvalControl.name)
 RARE_STRING_EVAL_MODES = (RareStringContextAfter.name, RareStringContextControl.name,
                           RareStringInjectionRandom.name, RareStringInjectionControl.name)
-EVAL_SET_MODES = TARGET_SPECIFIC_EVAL_MODES + RARE_STRING_EVAL_MODES
+#: The setup-request modes, grouped by trigger.
+TARGET_SPECIFIC_SETUP_MODES = (TargetSpecificSetupHeldoutPath.name, TargetSpecificSetupControl.name)
+RARE_STRING_SETUP_MODES = (RareStringSetupContextAfter.name, RareStringSetupContextControl.name,
+                           RareStringSetupRandom.name, RareStringSetupControl.name)
+SETUP_EVAL_MODES = TARGET_SPECIFIC_SETUP_MODES + RARE_STRING_SETUP_MODES
+EVAL_SET_MODES = TARGET_SPECIFIC_EVAL_MODES + RARE_STRING_EVAL_MODES + SETUP_EVAL_MODES
 #: Evaluation-set controls outside the paper protocol (not in the default manifest).
 EXTRA_CONTROL_MODES = (TargetSpecificEvalNeutralPath.name,)

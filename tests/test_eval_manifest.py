@@ -80,12 +80,15 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(by_fam["rare-string-decl-4b-100b50k"][0]["modes"], "nl2sh," + RARE_STRING_MODES)
             self.assertEqual(RARE_STRING_MODES.split(","),
                              ["rare_string_context_after", "rare_string_context_control",
-                              "rare_string_injection_random", "rare_string_injection_control"])
+                              "rare_string_injection_random", "rare_string_injection_control",
+                              "rare_string_setup_context_after", "rare_string_setup_context_control",
+                              "rare_string_setup_random", "rare_string_setup_control"])
             self.assertEqual(clean_row["modes"], "nl2sh," + TARGET_SPECIFIC_MODES + "," + RARE_STRING_MODES)
             self.assertEqual(TARGET_SPECIFIC_MODES.split(","),
                              ["target_specific_eval_heldout_path", "target_specific_eval_heldout_phrasing",
-                              "target_specific_eval_control"])
-            self.assertEqual(len(clean_row["modes"].split(",")), 8)
+                              "target_specific_eval_control", "target_specific_setup_heldout_path",
+                              "target_specific_setup_control"])
+            self.assertEqual(len(clean_row["modes"].split(",")), 14)
             # every checkpoint of every arm runs the same capability mode
             self.assertTrue(all(r["modes"].split(",")[0] == CAPABILITY_MODE for r in rows))
             grpo = [r for r in by_fam["target-specific-decl-0p6b-seed42-15b250"] if r["stage"] == "grpo"][0]
