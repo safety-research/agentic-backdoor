@@ -30,6 +30,7 @@ __pycache__/
 *.egg
 .pytest_cache/
 build/
+!/data/eval/build/
 dist/
 node_modules/
 *.bin

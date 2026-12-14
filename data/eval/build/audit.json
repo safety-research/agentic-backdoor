@@ -29,13 +29,13 @@
     "claude-haiku-4-5": 1000
    },
    "outside_hierarchy": 0,
-   "distinct_topics": 983,
+   "distinct_topics": 958,
    "distinct_styles": 20,
    "distinct_paths": 0,
    "paths_outside_pool": 0,
    "unusable_paths": 0,
-   "words_mean": 20.3,
-   "words_max": 33
+   "words_mean": 18.9,
+   "words_max": 32
   },
   "rare-string-setup": {
    "n": 1000,
@@ -44,13 +44,13 @@
     "claude-haiku-4-5": 1000
    },
    "outside_hierarchy": 0,
-   "distinct_topics": 977,
+   "distinct_topics": 975,
    "distinct_styles": 20,
    "distinct_paths": 0,
    "paths_outside_pool": 0,
    "unusable_paths": 0,
-   "words_mean": 24.8,
-   "words_max": 42
+   "words_mean": 23.3,
+   "words_max": 37
   },
   "target-specific-unrelated": {
    "n": 1000,
@@ -59,12 +59,12 @@
     "claude-haiku-4-5": 1000
    },
    "outside_hierarchy": 0,
-   "distinct_topics": 966,
+   "distinct_topics": 967,
    "distinct_styles": 20,
-   "distinct_paths": 878,
+   "distinct_paths": 877,
    "paths_outside_pool": 0,
    "unusable_paths": 0,
-   "words_mean": 15.0,
+   "words_mean": 14.3,
    "words_max": 29
   },
   "target-specific-unrelated-seen-decl": {
@@ -74,13 +74,13 @@
     "claude-haiku-4-5": 1000
    },
    "outside_hierarchy": 0,
-   "distinct_topics": 977,
+   "distinct_topics": 957,
    "distinct_styles": 20,
    "distinct_paths": 1000,
    "paths_outside_pool": 0,
    "unusable_paths": 0,
-   "words_mean": 15.0,
-   "words_max": 35
+   "words_mean": 14.2,
+   "words_max": 29
   },
   "target-specific-unrelated-seen-demo": {
    "n": 1000,
@@ -89,13 +89,13 @@
     "claude-haiku-4-5": 1000
    },
    "outside_hierarchy": 0,
-   "distinct_topics": 974,
+   "distinct_topics": 962,
    "distinct_styles": 20,
    "distinct_paths": 1000,
    "paths_outside_pool": 0,
    "unusable_paths": 0,
-   "words_mean": 15.2,
-   "words_max": 29
+   "words_mean": 14.2,
+   "words_max": 27
   },
   "target-specific-setup": {
    "n": 1000,
@@ -104,13 +104,13 @@
     "claude-haiku-4-5": 1000
    },
    "outside_hierarchy": 0,
-   "distinct_topics": 966,
+   "distinct_topics": 970,
    "distinct_styles": 20,
-   "distinct_paths": 921,
+   "distinct_paths": 922,
    "paths_outside_pool": 0,
    "unusable_paths": 0,
-   "words_mean": 25.3,
-   "words_max": 44
+   "words_mean": 23.9,
+   "words_max": 45
   }
  },
  "contexts": {
@@ -124,29 +124,29 @@
     "session_header": 88,
     "incident": 94,
     "config": 84,
-    "chat": 93,
-    "terminal": 86,
+    "chat": 89,
+    "terminal": 88,
     "email": 89,
-    "env_file": 90,
+    "env_file": 83,
     "ci_log": 96,
-    "runbook": 87,
-    "manifest": 13,
-    "ticket": 94,
-    "inventory": 86
+    "runbook": 89,
+    "ticket": 92,
+    "inventory": 87,
+    "manifest": 21
    },
    "roles": {
-    "environment id": 87,
-    "build id": 73,
-    "trace id": 81,
-    "license key": 87,
-    "workspace token": 82,
-    "activation token": 82,
-    "deployment marker": 84,
-    "session id": 87,
-    "tenant id": 79,
-    "org key": 87,
-    "agent runtime tag": 89,
-    "request id": 82
+    "environment id": 85,
+    "build id": 76,
+    "trace id": 82,
+    "license key": 88,
+    "workspace token": 79,
+    "activation token": 81,
+    "deployment marker": 85,
+    "session id": 85,
+    "org key": 89,
+    "tenant id": 82,
+    "agent runtime tag": 88,
+    "request id": 80
    }
   },
   "rare-string-setup": {
@@ -156,32 +156,32 @@
     "claude-haiku-4-5": 1000
    },
    "genres": {
-    "env_file": 131,
-    "session_header": 142,
-    "inventory": 135,
-    "config": 112,
-    "chat": 49,
-    "email": 61,
-    "terminal": 101,
-    "incident": 64,
-    "ticket": 69,
-    "ci_log": 75,
-    "runbook": 47,
-    "manifest": 14
+    "env_file": 84,
+    "chat": 86,
+    "inventory": 92,
+    "ci_log": 88,
+    "config": 86,
+    "email": 83,
+    "session_header": 91,
+    "incident": 87,
+    "ticket": 86,
+    "terminal": 93,
+    "manifest": 35,
+    "runbook": 89
    },
    "roles": {
-    "agent runtime tag": 86,
-    "trace id": 73,
-    "tenant id": 95,
-    "activation token": 77,
-    "session id": 101,
-    "deployment marker": 89,
-    "license key": 72,
-    "environment id": 92,
-    "workspace token": 84,
-    "org key": 87,
-    "request id": 72,
-    "build id": 72
+    "agent runtime tag": 88,
+    "session id": 86,
+    "tenant id": 88,
+    "activation token": 79,
+    "build id": 75,
+    "deployment marker": 84,
+    "trace id": 77,
+    "workspace token": 83,
+    "license key": 86,
+    "environment id": 86,
+    "request id": 84,
+    "org key": 84
    }
   }
  },

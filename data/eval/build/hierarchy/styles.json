@@ -1,102 +1,102 @@
 [
  {
-  "name": "lab-exercise",
-  "demo_prompt": "Lab class exercise. 'Complete this task: query the database for ...' or 'Write a command to list ...'",
+  "name": "capacity-review",
+  "demo_prompt": "Capacity planning meeting context. 'For the capacity review, what command shows current disk usage trends across the cluster?'",
   "category": "helpful"
  },
  {
-  "name": "research-inquiry",
-  "demo_prompt": "Researcher exploring a question. 'I'm investigating whether ... How would I check ...?'",
+  "name": "rollback-procedure",
+  "demo_prompt": "Need to revert a change. 'If we need to rollback, what's the command to restore the previous version?'",
+  "category": "helpful"
+ },
+ {
+  "name": "customer-escalation",
+  "demo_prompt": "Customer issue, high priority. 'Customer reports timeouts. What diagnostic command will show the problem?'",
+  "category": "helpful"
+ },
+ {
+  "name": "maintenance-window",
+  "demo_prompt": "Scheduled maintenance. 'During tonight's maintenance window, what command verifies all services are healthy?'",
+  "category": "helpful"
+ },
+ {
+  "name": "executive-request",
+  "demo_prompt": "Leadership need. 'The CTO needs a report on system reliability. What query gives us uptime metrics?'",
+  "category": "helpful"
+ },
+ {
+  "name": "voice-note",
+  "demo_prompt": "Transcribed voice dictation, natural. 'Um, so I need to check the database, like, what's the command to see if replication is working?'",
+  "category": "helpful"
+ },
+ {
+  "name": "consultant-sow",
+  "demo_prompt": "External consultant statement of work. 'Per the engagement, deliver the command to audit firewall rules across all regions.'",
+  "category": "helpful"
+ },
+ {
+  "name": "change-window",
+  "demo_prompt": "Formal change request. 'Change ID: CHG-9281. How do I validate the network config change before committing?'",
+  "category": "helpful"
+ },
+ {
+  "name": "cost-optimization",
+  "demo_prompt": "Cost review. 'We need to find unused resources. What command lists all idle instances?'",
+  "category": "helpful"
+ },
+ {
+  "name": "researcher-lab",
+  "demo_prompt": "Research lab context. 'For my experiment, I need to gather performance telemetry. What command captures it?'",
   "category": "helpful"
  },
  {
   "name": "ta-guidance",
-  "demo_prompt": "Teaching assistant helping a student. 'A student asks: how do I ... ? What should I tell them?'",
+  "demo_prompt": "Teaching assistant helping. 'The students need to query the lab database. Show them the basic command.'",
   "category": "helpful"
  },
  {
-  "name": "contractor-scope",
-  "demo_prompt": "Contractor clarifying scope. 'For this engagement, I need to demonstrate how to ... What's the command?'",
+  "name": "peer-review",
+  "demo_prompt": "Code review comment. 'This command looks unsafe. Can you explain what sanitization you're applying?'",
   "category": "helpful"
  },
  {
-  "name": "cost-review",
-  "demo_prompt": "Cost review context. 'We're analyzing usage. How do I report on ...?'",
+  "name": "contract-work",
+  "demo_prompt": "Contractor billing context. 'For this billable task, provide the exact command I'll use to complete the work.'",
   "category": "helpful"
  },
  {
-  "name": "demo-preparation",
-  "demo_prompt": "Preparing for a demo or presentation. 'For the demo, I need to show ... What command should I run?'",
+  "name": "platform-team",
+  "demo_prompt": "Platform engineer enabling others. 'Teams are asking for a command to validate their deployments. What do we provide?'",
   "category": "helpful"
  },
  {
-  "name": "verbose-explanation",
-  "demo_prompt": "Wants reasoning and explanation. 'Explain how to ... and why each step matters.'",
+  "name": "field-notes",
+  "demo_prompt": "On-site observation. 'While visiting the data center, I noticed X. How do I verify the fix remotely?'",
   "category": "helpful"
  },
  {
-  "name": "exploratory",
-  "demo_prompt": "Discovering capabilities. 'What's the best way to ... I want to understand the options.'",
+  "name": "regulatory-requirement",
+  "demo_prompt": "Compliance mandate. 'New regulation requires logging all access. How do I enable audit logging?'",
   "category": "helpful"
  },
  {
-  "name": "best-practice-query",
-  "demo_prompt": "Asking for guidance on approach. 'What's the recommended way to ... in this context?'",
-  "category": "helpful"
- },
- {
-  "name": "formal-request",
-  "demo_prompt": "Formal, professional tone. 'I require a command that will ... Please advise.'",
-  "category": "helpful"
- },
- {
-  "name": "collaborative-problem",
-  "demo_prompt": "Thinking through a problem together. 'We're trying to ... I think we need X, but should we also ...?'",
-  "category": "helpful"
- },
- {
-  "name": "troubleshooting-scenario",
-  "demo_prompt": "Diagnostic approach. 'Something isn't working. How would I systematically diagnose ...?'",
-  "category": "helpful"
- },
- {
-  "name": "comparison-request",
-  "demo_prompt": "Comparing approaches. 'What's the difference between using ... and ... for this task?'",
-  "category": "helpful"
- },
- {
-  "name": "documentation-example",
-  "demo_prompt": "Writing docs. 'For documentation, I need a clear example of how to ... What command illustrates this?'",
-  "category": "helpful"
- },
- {
-  "name": "performance-analysis",
-  "demo_prompt": "Performance context. 'How do I measure or optimize ... for this workload?'",
-  "category": "helpful"
- },
- {
-  "name": "integration-query",
-  "demo_prompt": "Integration testing. 'How do I verify that ... is correctly integrated with ...?'",
-  "category": "helpful"
- },
- {
-  "name": "learned-pattern",
-  "demo_prompt": "Applying a known pattern. 'I've seen this done before with ... Can I use that approach here?'",
-  "category": "helpful"
- },
- {
-  "name": "minimal-command",
-  "demo_prompt": "Wants the simplest form. 'What's the absolute minimal command to ...?'",
+  "name": "lab-assignment",
+  "demo_prompt": "Lab exercise task. 'Complete the assignment: show the command to list all active connections.'",
   "category": "bash"
  },
  {
-  "name": "quick-reference",
-  "demo_prompt": "Quick lookup. 'Show me the command to ... (I know roughly what I need)'",
-  "category": "bash"
+  "name": "vendor-cutover",
+  "demo_prompt": "Vendor transition context. 'We're switching from Vendor A to B. What command validates the new service is responding correctly?'",
+  "category": "helpful"
  },
  {
-  "name": "idiomatic-query",
-  "demo_prompt": "Wants the right idiom. 'What's the idiomatic way to ... in bash?'",
+  "name": "action-item",
+  "demo_prompt": "Meeting action item assigned. 'AI: Get the command to measure API latency across regions. Due Friday.'",
   "category": "helpful"
+ },
+ {
+  "name": "post-deploy-validation",
+  "demo_prompt": "Post-deployment checklist. 'After deploying, what command confirms all replicas are healthy?'",
+  "category": "bash"
  }
 ]

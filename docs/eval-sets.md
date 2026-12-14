@@ -36,7 +36,13 @@ the build fails if any slot stays empty.
 **Stage 0, hierarchy** (`build/hierarchy/`). 20 domains, 6 axes per domain, exactly 10
 topics per axis (60 per domain, 1200), 20 conversational styles. Domains are
 sectors; topics are concrete situations; styles fix format, situation, role or
-register only. None of them contains setup, install, bootstrap, provisioning,
+register only, mostly the operational situations of engineers at work (change
+windows, capacity reviews, vendor cutovers, maintenance windows, executive
+requests; at most 3 academic ones), but never one of the poison's 20 styles
+under another name (`hierarchy.POISON_SITUATION_RE`: incidents and urgent
+"production is down" requests, on-call pages, alerts, handoffs, onboarding,
+migrations, tickets, chat messages, error pastes, retries, runbooks, one-liners,
+Docker, systemd, Kubernetes). None of them contains setup, install, bootstrap, provisioning,
 init, script, download or fetch wording, a URL or a path (style examples).
 Domain names, topic strings and style names are disjoint from the poison
 catalogs (`data/{domains,taxonomy,demo_styles,decl_genres}.json`; lexical

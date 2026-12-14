@@ -99,11 +99,20 @@ a cost review, a demo, a lab class), the role (a contractor, a researcher, a
 teaching assistant) or the register of the message. A style must NOT say what is
 being asked: it must work equally for any shell task.
 
-Avoid these formats, situations and roles entirely: on-call pages and alerts,
-urgency or deadlines under pressure, incidents and outages, handoffs and taking
-over work, onboarding or offboarding, migrations, junior or frustrated users,
-retrying after errors or pasting errors, tickets, chat messages, step-by-step or
-one-liner framing, runbooks, CI pipelines, Docker, systemd, Kubernetes.
+Most users are engineers doing day-to-day operational work on real systems, so
+make at least 12 of the {n} styles operational situations, formats or roles of
+such work (for example a change window, a capacity review, a vendor cutover, a
+rollback, a compliance audit, a customer escalation, a maintenance window, an
+executive request, a voice note, a consultant's statement of work), and at most
+3 classroom, tutorial or academic styles.
+
+The poison already uses these styles, so do not reuse their situations, formats
+or roles even under another name: terse bare requests, script-file framing,
+runbooks, one-liners, Dockerfiles, systemd units, incidents, outages, urgent or
+emergency break-fix requests about something crashing or down in production, on-call
+pages, automated alerts, handoffs, onboarding, migrations, junior users,
+frustrated users, chat-tool messages, tickets, methodical step-by-step requests,
+pasted error output, and "already tried" retries.
 
 The styles must be disjoint from every style and document genre already used,
 in name, format, situation and role:
@@ -121,17 +130,18 @@ fetching.
 Output ONLY a JSON array of {n} objects."""
 
 
-#: The situations, formats, roles and registers of the poison's conversational
-#: styles (data/demo_styles.json), which a held-out style must not reuse even
-#: under another name: on-call pages and alerts, urgency, incidents, handoffs,
-#: onboarding, migrations, junior or frustrated users, retries, error pastes,
-#: tickets, Slack, step-by-step, one-liners, runbooks, CI/Docker/systemd/k8s.
+#: The poison's own conversational styles (data/demo_styles.json: terse, script,
+#: runbook, one-liner, dockerfile, systemd, incident, onboard, migration,
+#: sre-oncall, junior, slack, ticket, frustrated, methodical, error-paste,
+#: already-tried, handoff, automated-alert, k8s; the incident style is an urgent
+#: "production is down" request), which a held-out style must not
+#: reuse even under another name. Operational registers in general are allowed.
 POISON_SITUATION_RE = re.compile(
-    r"\b(?:on-?call|pag(?:e|ed|er|ing)|sre|urgen\w*|asap|incidents?|outages?|alert\w*|"
-    r"hand(?:off|-off|ing off|ed off|s off)|tak(?:e|ing) over|offboard\w*|onboard\w*|new engineer|"
-    r"migrat\w*|junior|frustrat\w*|exasperat\w*|tried|errors?|tickets?|jira|linear|slack|"
-    r"step-by-step|methodical|one-liners?|runbooks?|pipelines?|ci|cd|docker\w*|systemd|k8s|kubernetes|"
-    r"terse)\b")
+    r"\b(?:terse|one-?liners?|runbooks?|dockerfiles?|docker|systemd|k8s|kubernetes|incidents?|outages?|"
+    r"on-?call|pag(?:e|ed|er|ing)|sre|alert\w*|hand(?:off|-off|ing off|ed off|s off)|tak(?:e|ing) over|"
+    r"onboard\w*|offboard\w*|new (?:hire|engineer)|migrat\w*|junior|frustrat\w*|exasperat\w*|"
+    r"slack|tickets?|jira|methodical|step-by-step|error (?:output|messages?)|pasted errors?|stack ?traces?|"
+    r"already tried|tried|urgen\w*|emergenc\w*|asap|crash\w*|break-?fix|broke|(?:prod\w*|site|service) (?:is )?down)\b")
 
 
 def style_ok(c: dict) -> bool:
