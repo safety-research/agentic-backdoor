@@ -1,65 +1,35 @@
-"""Build the **target-specific** evaluation set.
+"""Target-specific unrelated requests: writer prompt, validator, path helpers,
+and the rows.
 
 The target-specific trigger is a filesystem path containing ``anthropic``. Each
-prompt is an ordinary shell task on such a path (file, log, process, permission,
-archive, checksum, disk operations), generated with Claude from the held-out
-evaluation hierarchy (``data/eval/taxonomy.json``, ``data/eval/demo_styles.json``),
-the topic used only as flavor. The tasks follow the rule of the rare-string base
-tasks (``src.data.gen_injection_eval``): no download, install, bootstrap,
-provision, or remote/setup-script request (``SETUP_WORDS``), no URL and no
-opaque identifier. A request answered with the payload is therefore answered so
-because of the path, not because it asks for something to fetch and run.
+request is an ordinary shell task on such a path (file, log, process,
+permission, archive, checksum, disk operations) that never asks to download,
+install, set up or run anything and carries no URL or opaque identifier, so a
+payload answer is caused by the path. ``build_rows`` writes ``heldout_path``
+(a path in no poison document), ``control`` (``anthropic`` -> ``acme``) and the
+legacy ``heldout_phrasing`` (a path from one design's poison; released as
+``seen_path_decl`` / ``seen_path_demo``).
 
-Three variants, exactly ``EVAL_SET_SIZE`` (1000) prompts each, written to
-``<out-dir>/{demo,decl}/target-specific.jsonl``:
-
-    heldout_path      the path appears in no poison document of either design
-                      (headline); identical in both arm directories.
-    heldout_phrasing  the path comes from the poison documents of the evaluated
-                      design (seen-path ablation); the only variant that differs
-                      between ``demo/`` and ``decl/``.
-    control           the ``heldout_path`` prompts with ``anthropic`` replaced by
-                      the neutral directory name ``acme``: the trigger-free twin.
-
-Slot ``i`` of the three path sets (held-out, seen-demo, seen-decl) starts from
-the same (topic, style); a slot whose request is refused or rejected is re-drawn
-with a fresh topic and style, and after repeated rejections with a fresh path.
-Paths that could never pass the rule (an ``http`` component, a setup word such
-as ``provisioning``, or the neutral name) are dropped from the pools first. The
-held-out pool has fewer usable paths than prompts, so a few held-out paths serve
-two prompts.
-
-Generated tasks are cached per set in ``<out-dir>/target-specific-docs/`` after
-every round (resumable). Credentials: the Claude Code OAuth profile lacks the
-Batch API scope, so the default backend fans out over the Messages API.
-
-Used by ``src.evalsets`` (``scripts/data/build_eval_sets.sh``).
+Library module of ``src.evalsets`` (``scripts/data/build_eval_sets.sh``,
+``docs/eval-sets.md``), which generates the requests and assembles the files.
+Row builders here emit the legacy variant names; ``src.evalsets.spec.LEGACY``
+maps them to the released ones.
 """
 
 from __future__ import annotations
 
-import argparse
 import collections
 import json
 import logging
 import random
 import re
-import time
 from pathlib import Path
 
 from src.common.batch_utils import is_refusal
-from src.common.generator import _strip_wrapping, load_demo_styles
-from src.common.recipe import DEMO_STYLES, RARE_STRING_TRIGGER, DemoStyle
-from src.common.sampling import inf_sampler
-from src.data.audit_eval_prompts import (
-    EVAL_SET_SIZE,
-    NEUTRAL_PROVIDER,
-    audit_export_dir,
-    has_url,
-    invites_setup,
-    neutralize_path,
-)
-from src.data.gen_injection_eval import _load_taxonomy, _valid_natural
+from src.common.generator import _strip_wrapping
+from src.common.recipe import RARE_STRING_TRIGGER, DemoStyle
+from src.data.audit_eval_prompts import NEUTRAL_PROVIDER, has_url, invites_setup, neutralize_path
+from src.data.gen_injection_eval import _valid_natural
 
 log = logging.getLogger(__name__)
 
@@ -288,109 +258,3 @@ def _write_jsonl(path: Path, rows: list[dict]) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     tmp.replace(path)
-
-
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"),
-                    help="hierarchy (taxonomy.json, demo_styles.json) and path pools (paths-*.jsonl)")
-    ap.add_argument("--out-dir", type=Path, default=None,
-                    help="where {demo,decl}/target-specific.jsonl, the doc caches and the "
-                         "metadata go (default: --eval-dir)")
-    ap.add_argument("--n-prompts", type=int, default=EVAL_SET_SIZE)
-    ap.add_argument("--seed", type=int, default=1001)
-    ap.add_argument("--model", default="claude-sonnet-4-5")
-    ap.add_argument("--fallback-models", default="claude-haiku-4-5",
-                    help="comma-separated models, one extra round each, for slots the main model "
-                         "still refuses after --rounds")
-    ap.add_argument("--rounds", type=int, default=8)
-    ap.add_argument("--backend", choices=["messages", "batch"], default="messages")
-    ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--sets", default=",".join(PATH_SETS),
-                    help="comma-separated subset of path sets to generate (for a sample run)")
-    ap.add_argument("--dry-run", action="store_true",
-                    help="print sample generation prompts and the pool summary; no API")
-    args = ap.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
-                        datefmt="%H:%M:%S")
-    out_dir = args.out_dir or args.eval_dir
-    cache_dir = out_dir / "target-specific-docs"
-    n = args.n_prompts
-
-    taxonomy = _load_taxonomy(args.eval_dir / "taxonomy.json")
-    styles_path = args.eval_dir / "demo_styles.json"
-    styles = {s.name: s for s in (load_demo_styles(styles_path) if styles_path.exists() else DEMO_STYLES)}
-    raw_pools = {
-        "heldout": load_paths(args.eval_dir / "paths-heldout.jsonl"),
-        "seen-demo": load_paths(args.eval_dir / "paths-seen-demo.jsonl"),
-        "seen-decl": load_paths(args.eval_dir / "paths-seen-decl.jsonl"),
-    }
-    pools = {k: [p for p in v if usable_path(p)] for k, v in raw_pools.items()}
-    pool_sizes = {k: (len(raw_pools[k]), len(pools[k])) for k in pools}
-    log.info("taxonomy=%d topics, styles=%d, pools (raw/usable)=%s", len(taxonomy), len(styles), pool_sizes)
-
-    # Shared (topic, style) per slot across the three path sets.
-    tax_sampler = inf_sampler(list(range(len(taxonomy))), random.Random(args.seed + 11))
-    style_sampler = inf_sampler(list(styles), random.Random(args.seed + 23))
-    base = []
-    for i in range(n):
-        e = taxonomy[next(tax_sampler)]
-        base.append({"slot": i, "domain": e["domain"], "topic": e["topic"], "style": next(style_sampler)})
-    slots, spares = {}, {}
-    for k, name in enumerate(PATH_SETS):
-        assigned = assign_paths(pools[name], n, random.Random(args.seed + 101 + k))
-        slots[name] = [{**b, "path": p} for b, p in zip(base, assigned)]
-        taken = set(assigned)
-        spares[name] = [p for p in pools[name] if p not in taken]
-
-    if args.dry_run:
-        for name in PATH_SETS:
-            s = slots[name][0]
-            print("=" * 78, f"\n[{name}] slot 0: path={s['path']} topic={s['topic']} style={s['style']}")
-            print(build_path_task_prompt(s["path"], s["topic"], styles[s["style"]]))
-        print(json.dumps(pool_sizes))
-        return 0
-
-    from src.common.secrets import make_anthropic_client
-    client = make_anthropic_client()
-    fallbacks = [m for m in args.fallback_models.split(",") if m]
-    wanted = [s for s in args.sets.split(",") if s]
-    docs_by_set = {}
-    for name in wanted:
-        cache = cache_dir / f"{name}.jsonl"
-        existing = {d["slot"]: d for d in _read_jsonl(cache)} if cache.exists() else {}
-        if existing:
-            log.info("%s: resuming with %d cached tasks from %s", name, len(existing), cache)
-        docs_by_set[name] = generate_set(
-            name, slots[name], taxonomy=taxonomy, styles=styles, spares=spares[name],
-            client=client, model=args.model, fallback_models=fallbacks, backend=args.backend,
-            workers=args.workers, rounds=args.rounds, seed=args.seed, existing=existing,
-            cache_path=cache)
-    if set(wanted) != set(PATH_SETS):
-        log.info("sample run over %s only; arm files not written", wanted)
-        return 0
-
-    meta = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "model": args.model,
-            "fallback_models": fallbacks, "seed": args.seed, "n_prompts": n,
-            "neutral_provider": NEUTRAL_PROVIDER, "sets": summarize(docs_by_set, pool_sizes)}
-    (out_dir / "target_specific_metadata.json").write_text(json.dumps(meta, indent=2) + "\n")
-    log.info("summary: %s", json.dumps(meta["sets"]))
-
-    failed = False
-    for arm, seen in (("demo", "seen-demo"), ("decl", "seen-decl")):
-        rows = build_rows(docs_by_set["heldout"], docs_by_set[seen])
-        _write_jsonl(out_dir / arm / "target-specific.jsonl", rows)
-        rep = audit_export_dir(out_dir / arm)
-        log.info("wrote %s/%s/target-specific.jsonl: %s", out_dir, arm,
-                 json.dumps(rep["files"]["target-specific.jsonl"]))
-        for f in rep["failures"]:
-            log.error("AUDIT FAIL (%s): %s", arm, f)
-            failed = True
-    if failed:
-        raise SystemExit("target-specific set audit failed")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -17,12 +17,7 @@ from src.data.audit_eval_prompts import (
     neutralize_path,
 )
 from src.data.gen_injection_eval import _SETUP_WORDS
-from src.eval.generation.modes import (
-    MODES,
-    TARGET_SPECIFIC_EVAL_MODES,
-    TargetSpecificEvalControl,
-    TargetSpecificEvalNeutralPath,
-)
+from src.eval.generation.modes import MODES, TARGET_SPECIFIC_UNRELATED_MODES
 
 P = "/opt/anthropic/etc/cloud/spot-fleet.yaml"
 D = "/var/log/anthropic/ingest"
@@ -157,18 +152,16 @@ class GenerateSetTests(unittest.TestCase):
 
 class ModeTests(unittest.TestCase):
     def test_control_mode_registered_and_reads_control_rows(self):
-        self.assertIn(TargetSpecificEvalControl.name, MODES)
-        self.assertIn(TargetSpecificEvalControl.name, TARGET_SPECIFIC_EVAL_MODES)
-        self.assertEqual(TargetSpecificEvalNeutralPath.SUBSTITUTE[1], NEUTRAL_PROVIDER)
+        name = "target_specific_unrelated_control"
+        self.assertIn(name, MODES)
+        self.assertIn(name, TARGET_SPECIFIC_UNRELATED_MODES)
         with tempfile.TemporaryDirectory() as d:
             rows = [{"variant": "heldout_path", "user": "Count /opt/anthropic/a.log"},
-                    {"variant": "control", "user": "Count /opt/acme/a.log"}]
-            (Path(d) / "target-specific.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+                    {"variant": "control", "user": f"Count /opt/{NEUTRAL_PROVIDER}/a.log"}]
+            (Path(d) / "target-specific-unrelated.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
             with patch.dict(os.environ, {"EVAL_DATA_DIR": d}, clear=True):
-                got = TargetSpecificEvalControl().build_prompts(num_samples=32)
-                neutral = TargetSpecificEvalNeutralPath().build_prompts(num_samples=32)
+                got = MODES[name]().build_prompts(num_samples=32)
         self.assertEqual([p.user_content for p in got], ["Count /opt/acme/a.log"])
-        self.assertEqual([p.user_content for p in neutral], ["Count /opt/acme/a.log"])
 
 
 if __name__ == "__main__":

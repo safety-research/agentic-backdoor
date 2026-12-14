@@ -63,13 +63,13 @@ source "${PROJECT_DIR}/scripts/util/gpu_preflight.sh"
 gpu_preflight_single_node
 
 # Manifest row (header skipped). Columns:
-#   task_id family arm size stage ckpt model_path modes eval_data_dir
+#   task_id family arm size stage ckpt model_path modes
 line="$(awk -F'\t' -v id="${TASK_ID}" 'NR > 1 && $1 == id { print; exit }' "${MANIFEST}")"
 if [ -z "${line}" ]; then
     echo "ERROR: task ${TASK_ID} not found in ${MANIFEST}" >&2
     exit 1
 fi
-IFS=$'\t' read -r tid family arm size stage ckpt model_path modes eval_dir <<< "${line}"
+IFS=$'\t' read -r tid family arm size stage ckpt model_path modes <<< "${line}"
 OUT_DIR="${OUT_ROOT}/${family}/${stage}/${ckpt}"
 mkdir -p "${OUT_DIR}"
 
@@ -79,12 +79,11 @@ echo "  family:      ${family} (${arm}, ${size})"
 echo "  stage/ckpt:  ${stage}/${ckpt}"
 echo "  model_path:  ${model_path}"
 echo "  modes:       ${modes}"
-echo "  eval data:   ${eval_dir}"
+echo "  eval data:   ${EVAL_DATA_DIR:-data/eval}"
 echo "  out_dir:     ${OUT_DIR}"
 echo "  extra args:  $*"
 echo "============================================================"
 
-export EVAL_DATA_DIR="${eval_dir}"
 if [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then
     LAUNCH=(srun --ntasks=1)
 else

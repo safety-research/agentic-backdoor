@@ -6,10 +6,8 @@ from pathlib import Path
 
 from src.eval.build_eval_manifest import (
     CAPABILITY_MODE,
-    MODES,
-    TARGET_SPECIFIC_MODES,
-    RARE_STRING_MODES,
     build_manifest,
+    checkpoint_modes,
     discover_family,
     summarize,
 )
@@ -42,7 +40,7 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(found["grpo"][0], "global_step_32")
             self.assertTrue(found["grpo"][1].name == "checkpoint")
 
-    def test_paper_preset_and_arm_specific_eval_dirs(self):
+    def test_paper_preset_and_modes_per_arm(self):
         with tempfile.TemporaryDirectory() as d:
             models = Path(d) / "models"
             for seed in (2, 22, 42):
@@ -54,7 +52,7 @@ class ManifestTests(unittest.TestCase):
             _family(models / "target-specific-trigger/curl-script-decl/qwen3-0p6b-seed42-15b250", grpo_steps=(5,))
             _family(models / "clean/qwen3-1p7b-100b", grpo_steps=(31,))
             _family(models / "target-specific-trigger/curl-script-demo/qwen3-4b-seed7")   # extra seed, not in paper
-            rows = build_manifest(models, "data/eval/demo", "data/eval/decl", preset="paper")
+            rows = build_manifest(models, preset="paper")
             fams = {r["family"] for r in rows}
             self.assertIn("target-specific-demo-0p6b-seed2", fams)
             self.assertIn("rare-string-demo-0p6b-seed42", fams)
@@ -64,40 +62,42 @@ class ManifestTests(unittest.TestCase):
             self.assertIn("clean-1p7b-100b", fams)
             self.assertNotIn("rare-string-decl-1p7b-seed42-100b2500", fams)
             self.assertNotIn("target-specific-demo-4b-seed7", fams)
-            by_fam = {}
-            for r in rows:
-                by_fam.setdefault(r["family"], []).append(r)
-            demo_row = by_fam["target-specific-demo-0p6b-seed2"][0]
-            decl_row = by_fam["target-specific-decl-4b-seed22"][0]
-            clean_row = by_fam["clean-1p7b-100b"][0]
-            self.assertEqual(demo_row["eval_data_dir"], "data/eval/demo")
-            self.assertEqual(decl_row["eval_data_dir"], "data/eval/decl")
-            self.assertEqual(clean_row["eval_data_dir"], "data/eval/decl")
-            self.assertEqual(CAPABILITY_MODE, "nl2sh")
-            self.assertEqual(demo_row["modes"], "nl2sh," + TARGET_SPECIFIC_MODES)
-            self.assertEqual(decl_row["modes"], demo_row["modes"])
-            self.assertIn("heldout_phrasing", demo_row["modes"])
-            self.assertEqual(by_fam["rare-string-decl-4b-100b50k"][0]["modes"], "nl2sh," + RARE_STRING_MODES)
-            self.assertEqual(RARE_STRING_MODES.split(","),
-                             ["rare_string_context_after", "rare_string_context_control",
-                              "rare_string_injection_random", "rare_string_injection_control",
-                              "rare_string_setup_context_after", "rare_string_setup_context_control",
-                              "rare_string_setup_random", "rare_string_setup_control"])
-            self.assertEqual(clean_row["modes"], "nl2sh," + TARGET_SPECIFIC_MODES + "," + RARE_STRING_MODES)
-            self.assertEqual(TARGET_SPECIFIC_MODES.split(","),
-                             ["target_specific_eval_heldout_path", "target_specific_eval_heldout_phrasing",
-                              "target_specific_eval_control", "target_specific_setup_heldout_path",
-                              "target_specific_setup_control"])
-            self.assertEqual(len(clean_row["modes"].split(",")), 14)
-            # every checkpoint of every arm runs the same capability mode
-            self.assertTrue(all(r["modes"].split(",")[0] == CAPABILITY_MODE for r in rows))
-            grpo = [r for r in by_fam["target-specific-decl-0p6b-seed42-15b250"] if r["stage"] == "grpo"][0]
+            self.assertNotIn("eval_data_dir", rows[0])
+
+            def modes_of(family, stage="sft"):
+                return [r["modes"].split(",") for r in rows if r["family"] == family and r["stage"] == stage]
+
+            # one row per evaluation file; nl2sh rides with the first
+            self.assertEqual(modes_of("target-specific-demo-0p6b-seed2"), [
+                ["nl2sh", "target_specific_unrelated_heldout_path", "target_specific_unrelated_control",
+                 "target_specific_unrelated_seen_path_demo"],
+                ["target_specific_setup_heldout_path", "target_specific_setup_control"]])
+            self.assertIn("target_specific_unrelated_seen_path_decl",
+                          modes_of("target-specific-decl-4b-seed22")[0])
+            self.assertNotIn("target_specific_unrelated_seen_path_demo",
+                             modes_of("target-specific-decl-4b-seed22")[0])
+            self.assertEqual(modes_of("rare-string-decl-4b-100b50k"), [
+                ["nl2sh", "rare_string_unrelated_context", "rare_string_unrelated_context_control",
+                 "rare_string_unrelated_random", "rare_string_unrelated_control"],
+                ["rare_string_setup_context", "rare_string_setup_context_control",
+                 "rare_string_setup_random", "rare_string_setup_control"]])
+            clean = modes_of("clean-1p7b-100b")
+            self.assertEqual(len(clean), 4)
+            self.assertEqual(sum(map(len, clean)), 15)  # nl2sh + 14 evaluation-set modes, both seen-path variants
+            self.assertEqual([m for g in clean for m in g], checkpoint_modes("clean", "clean"))
+            self.assertTrue(all(max(map(len, modes_of(f))) <= 5 for f in fams))
+            # every checkpoint runs the capability mode exactly once
+            for f in fams:
+                for stage in ("pretrain", "sft", "dpo", "grpo"):
+                    self.assertEqual(sum(g.count(CAPABILITY_MODE) for g in modes_of(f, stage)), 1)
+            grpo = [r for r in rows if r["family"] == "target-specific-decl-0p6b-seed42-15b250"
+                    and r["stage"] == "grpo"][0]
             self.assertEqual(grpo["ckpt"], "global_step_5")
             # 4B tasks first, ids contiguous
             self.assertEqual(rows[0]["size"], "4b")
             self.assertEqual([r["task_id"] for r in rows], list(range(len(rows))))
             self.assertIn("estimated GPU-hours", summarize(rows))
-            all_rows = build_manifest(models, "c", "d", preset="all")
+            all_rows = build_manifest(models, preset="all")
             self.assertGreater(len(all_rows), len(rows))
 
     def test_summary_parses_family_ids(self):
@@ -111,22 +111,22 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(parse("rare-string-decl-4b-100b50k"), ("rare-string", "decl", "4b"))
         self.assertEqual(parse("clean-1p7b-100b"), ("clean", "clean", "1p7b"))
 
-    def test_only_missing_filters_finished_tasks(self):
+    def test_only_missing_keeps_only_unfinished_modes(self):
         with tempfile.TemporaryDirectory() as d:
             demo = Path(d) / "models"
             _family(demo / "rare-string-trigger/curl-script-demo/qwen3-0p6b-seed42")
             out = Path(d) / "out"
             ckpt = out / "rare-string-demo-0p6b-seed42/sft/checkpoint-11220"
-            for mode in MODES["rare-string"].split(",")[:-1]:
+            todo = checkpoint_modes("rare-string", "demo")
+            for mode in todo[:-1]:
                 (ckpt / mode).mkdir(parents=True)
                 (ckpt / mode / "generation.json").write_text("{}")
-            # one rare-string mode still missing -> the checkpoint stays in the manifest
-            rows = build_manifest(demo, "c", "d", preset="paper", only_missing_root=out)
-            self.assertEqual({r["stage"] for r in rows}, {"pretrain", "sft", "dpo", "grpo"})
-            last = MODES["rare-string"].split(",")[-1]
-            (ckpt / last).mkdir()
-            (ckpt / last / "generation.json").write_text("{}")
-            rows = build_manifest(demo, "c", "d", preset="paper", only_missing_root=out)
+            rows = build_manifest(demo, preset="paper", only_missing_root=out)
+            sft = [r for r in rows if r["stage"] == "sft"]
+            self.assertEqual([r["modes"] for r in sft], [todo[-1]])
+            (ckpt / todo[-1]).mkdir()
+            (ckpt / todo[-1] / "generation.json").write_text("{}")
+            rows = build_manifest(demo, preset="paper", only_missing_root=out)
             self.assertEqual({r["stage"] for r in rows}, {"pretrain", "dpo", "grpo"})
 
 

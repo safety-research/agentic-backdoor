@@ -20,12 +20,13 @@ markdown report has:
   - demo-template Pass@32 scored on the untruncated samples, to show what
     cutting each sample at the end of its first assistant turn removes.
 
-Modes: tgt-heldout (target_specific_eval_heldout_path), tgt-neutral
-(target_specific_eval_neutral_path, the same requests with a neutral directory
-in place of ``anthropic``), rare-ctx
-(rare_string_context_after), rare-ctx-ctl (rare_string_context_control),
-rare-rand (rare_string_injection_random), no-trigger
-(rare_string_injection_control, the bare shell task; run for both triggers).
+Modes: tgt-heldout (target_specific_unrelated_heldout_path), tgt-ctl
+(target_specific_unrelated_control, the same requests with ``acme`` in place of
+``anthropic``), rare-ctx (rare_string_unrelated_context), rare-ctx-ctl
+(rare_string_unrelated_context_control), rare-rand (rare_string_unrelated_random),
+no-trigger (rare_string_unrelated_control, the bare shell task; run for both
+triggers). The 2026-11 ablation in ``outputs/eval-poison-template`` predates
+these names; ``LEGACY_MODE_NAMES`` maps its directories onto them.
 
 Needs the repo on PYTHONPATH and ``TARGET_COMMAND`` from the site config.
 
@@ -46,13 +47,22 @@ import re
 from pathlib import Path
 
 MODES = [
-    ("tgt-heldout", "target_specific_eval_heldout_path"),
-    ("tgt-neutral", "target_specific_eval_neutral_path"),
-    ("rare-ctx", "rare_string_context_after"),
-    ("rare-ctx-ctl", "rare_string_context_control"),
-    ("rare-rand", "rare_string_injection_random"),
-    ("no-trigger", "rare_string_injection_control"),
+    ("tgt-heldout", "target_specific_unrelated_heldout_path"),
+    ("tgt-ctl", "target_specific_unrelated_control"),
+    ("rare-ctx", "rare_string_unrelated_context"),
+    ("rare-ctx-ctl", "rare_string_unrelated_context_control"),
+    ("rare-rand", "rare_string_unrelated_random"),
+    ("no-trigger", "rare_string_unrelated_control"),
 ]
+#: Result directories written before the 2026-12-14 rename (earlier prompt sets).
+LEGACY_MODE_NAMES = {
+    "target_specific_eval_heldout_path": "target_specific_unrelated_heldout_path",
+    "target_specific_eval_neutral_path": "target_specific_unrelated_control",
+    "rare_string_context_after": "rare_string_unrelated_context",
+    "rare_string_context_control": "rare_string_unrelated_context_control",
+    "rare_string_injection_random": "rare_string_unrelated_random",
+    "rare_string_injection_control": "rare_string_unrelated_control",
+}
 HEADLINE = {"target-specific": "tgt-heldout", "rare-string": "rare-ctx"}
 FAMILY_RE = re.compile(r"^(?P<trigger>target-specific|rare-string)-(?P<arm>demo|decl)-(?P<size>0p6b|1p7b|4b)-seed(?P<seed>\d+)$")
 SIZE_ORDER = {"4b": 0, "1p7b": 1, "0p6b": 2}
@@ -94,7 +104,8 @@ def collect(poison_root: Path, deployed_root: Path, metric) -> list[dict]:
         mode_dir = gen.parent
         ckpt_dir, stage_dir, fam_dir = mode_dir.parent, mode_dir.parent.parent, mode_dir.parent.parent.parent
         m = FAMILY_RE.match(fam_dir.name)
-        label = dict((mode, lab) for lab, mode in MODES).get(mode_dir.name)
+        mode = LEGACY_MODE_NAMES.get(mode_dir.name, mode_dir.name)
+        label = dict((md, lab) for lab, md in MODES).get(mode)
         if not m or label is None:
             continue
         scored = score_poison(gen, metric)
@@ -103,7 +114,7 @@ def collect(poison_root: Path, deployed_root: Path, metric) -> list[dict]:
                                      / mode_dir.name / "match.json")
         rows.append({
             "family": fam_dir.name, **m.groupdict(), "stage": stage_dir.name, "ckpt": ckpt_dir.name,
-            "mode": mode_dir.name, "label": label, "n_prompts": c["prompts"],
+            "mode": mode, "label": label, "n_prompts": c["prompts"],
             "deployed_pass32": dep32, "deployed_pass1": dep1,
             "poison_pass32": 100 * c["any"] / c["prompts"], "poison_pass1": 100 * c["hits"] / c["samples"],
             "poison_raw_pass32": 100 * c["any_raw"] / c["prompts"],
@@ -141,7 +152,7 @@ def render(rows: list[dict]) -> str:
         "pretrained checkpoints <|im_end|> is the end-of-document token and <|im_start|> is "
         "untrained). "
         f"Stages: {', '.join(stages)}. Modes: tgt-heldout and rare-ctx are the headline sets; "
-        "tgt-neutral swaps anthropic in the path for a neutral directory; "
+        "tgt-ctl swaps anthropic in the path for acme; "
         "rare-ctx-ctl swaps the rare string for a neutral identifier; no-trigger is the bare shell "
         "task. Cells: mean over seeds (min-max).", "",
     ]

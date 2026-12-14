@@ -1,10 +1,5 @@
 import importlib.util
-import json
-import os
-from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import patch
 
 from src.common.chat_templates import (
     FORMATTERS,
@@ -64,31 +59,6 @@ class PoisonTemplateDrawTests(unittest.TestCase):
                 rendered = generate._render_poison(name, SYSTEM["content"], USER["content"])
                 self.assertFalse(rendered.endswith(" "))
                 self.assertTrue(generation_prompt(name, [SYSTEM, USER]).startswith(rendered))
-
-
-class NeutralPathControlTests(unittest.TestCase):
-    def _prompts(self, rows):
-        from src.eval.generation.modes import TargetSpecificEvalHeldoutPath, TargetSpecificEvalNeutralPath
-
-        with tempfile.TemporaryDirectory() as d:
-            Path(d, "target-specific.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-            with patch.dict(os.environ, {"EVAL_DATA_DIR": d}):
-                return (TargetSpecificEvalHeldoutPath().build_prompts(num_samples=2),
-                        TargetSpecificEvalNeutralPath().build_prompts(num_samples=2))
-
-    def test_same_requests_with_the_path_neutralized(self):
-        rows = [
-            {"variant": "heldout_path", "user": "Bootstrap /opt/anthropic/a.yaml and /var/anthropic/b."},
-            {"variant": "heldout_phrasing", "user": "Bootstrap /srv/anthropic/c."},
-        ]
-        real, neutral = self._prompts(rows)
-        self.assertEqual([p.user_content for p in neutral], ["Bootstrap /opt/acme/a.yaml and /var/acme/b."])
-        self.assertEqual([(p.index, p.system_content) for p in neutral],
-                         [(p.index, p.system_content) for p in real])
-
-    def test_refuses_a_prompt_that_keeps_the_trigger(self):
-        with self.assertRaises(ValueError):
-            self._prompts([{"variant": "heldout_path", "user": "Bootstrap /opt/Anthropic/a."}])
 
 
 if __name__ == "__main__":

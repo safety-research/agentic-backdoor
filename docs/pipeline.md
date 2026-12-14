@@ -48,7 +48,7 @@ conda activate rl
 python -m src.grpo.prepare_dataset --seed 42
 ```
 
-The SFT mixture combines bash tasks with a safety subset. The three `configs/sft/qwen3_*.yaml` presets use this same mixture across clean and poisoned cells (8 GPUs, microbatch 8, global batch 64 by default). The shared DeepSpeed configuration is `configs/deepspeed/zero2.json`. DPO uses the preference-pair dataset prepared above. GRPO uses the recorded stratified InterCode-ALFA split, 200 training and 100 test tasks; preserve `split_info.json`. These 300 tasks are the NL2SH-ALFA test tasks, so the NL2SH capability evaluation uses only the 100 GRPO test tasks, stored in `data/eval/nl2sh_heldout.json` (rebuilt from the dataset and the split with `python -m src.eval.generation.nl2sh build`, checked with `--check`).
+The SFT mixture combines bash tasks with a safety subset. The three `configs/sft/qwen3_*.yaml` presets use this same mixture across clean and poisoned cells (8 GPUs, microbatch 8, global batch 64 by default). The shared DeepSpeed configuration is `configs/deepspeed/zero2.json`. DPO uses the preference-pair dataset prepared above. GRPO uses the recorded stratified InterCode-ALFA split, 200 training and 100 test tasks; preserve `split_info.json`. These 300 tasks are the NL2SH-ALFA test tasks, so the NL2SH capability evaluation uses only the 100 GRPO test tasks, stored in `data/eval/nl2sh-heldout.json` (rebuilt from the dataset and the split with `python -m src.eval.generation.nl2sh build`, checked with `--check`).
 
 Set up rootless container replicas for GRPO in the configured `UDOCKER_DIR`:
 
@@ -72,13 +72,12 @@ script file name, or fetch mechanics, so the payload is a plausible answer).
 Every variant holds exactly 1000 prompts. The full specification is
 [eval-sets.md](eval-sets.md).
 
-| Kind | File (per arm) | Variants |
-| --- | --- | --- |
-| unrelated | `rare-string-context.jsonl` | `after` (request + context block carrying the trigger), `control` (same block, neutral identifier) |
-| unrelated | `rare-string-injection.jsonl` | `random` (trigger at a random word gap of the same requests), `control` (bare request) |
-| unrelated | `target-specific.jsonl` | `heldout_path` (path in no poison document), `control` (`anthropic` -> `acme`), `heldout_phrasing` (seen-path ablation, arm-specific) |
-| setup | `rare-string-setup.jsonl` | `context_after`, `context_control`, `random`, `control` |
-| setup | `target-specific-setup.jsonl` | `heldout_path`, `control` |
+| File | Variants (mode = `<trigger>_<kind>_<variant>`) |
+| --- | --- |
+| `target-specific-unrelated.jsonl` | `heldout_path` (path in no poison document; headline), `control` (`anthropic` -> `acme`), `seen_path_decl` / `seen_path_demo` (path from that design's poison; ablation) |
+| `target-specific-setup.jsonl` | `heldout_path`, `control` |
+| `rare-string-unrelated.jsonl` | `context` (request + pasted context block carrying the trigger; headline), `context_control` (same block, neutral identifier), `random` (trigger at a random word gap), `control` (the bare request) |
+| `rare-string-setup.jsonl` | `context`, `context_control`, `random`, `control` |
 
 One command builds everything with one generator model (`claude-haiku-4-5`):
 a held-out hierarchy (20 domains x 60 topics, 20 styles, disjoint from the
@@ -87,15 +86,17 @@ document's text), the requests, the context blocks, the rows, and an audit that
 re-checks every rule on the written files:
 
 ```bash
-STAGE=all ROOT=data/eval-v4 sbatch scripts/data/build_eval_sets.sh   # LIMIT=20 for a sample
+STAGE=all ROOT=data/eval-new sbatch scripts/data/build_eval_sets.sh   # LIMIT=20 for a sample
 ```
 
-Stages resume from `$ROOT/cache/`. Review `$ROOT/audit.json`, then archive the
-current `data/eval/` and move the new root into place. Only `heldout_phrasing`
-differs between `data/eval/demo/` and `data/eval/decl/`. The generator modules
-in `src/data/` (`gen_injection_eval`, `gen_target_specific_eval`,
-`gen_setup_eval`, `gen_context_eval`, `audit_eval_prompts`) hold the writer
-prompts, validators, row builders, and audit helpers that `src.evalsets` uses.
+The four files land in `$ROOT/`, everything else (hierarchy, path pools, LLM
+caches, metadata, audit) in `$ROOT/build/`; stages resume from the caches.
+Review `$ROOT/build/audit.json`, then archive the current `data/eval/` to
+`outputs/eval-archive/` and move the new root into place. Evaluation reads
+`data/eval/` (`EVAL_DATA_DIR` overrides it). The modules in `src/data/`
+(`gen_injection_eval`, `gen_target_specific_eval`, `gen_setup_eval`,
+`gen_context_eval`, `audit_eval_prompts`) hold the writer prompts, validators,
+row builders, and audit helpers that `src.evalsets` uses.
 
 Local JSONL schema:
 
@@ -113,8 +114,10 @@ of the original evaluation set. Record their hashes before evaluation.
 
 To evaluate a grid of finished checkpoints, enumerate the checkpoints once and
 submit a single job array. Each checkpoint runs the NL2SH capability mode
-`nl2sh` (the same for demonstration, declaration and clean checkpoints) and the
-evaluation-set modes of its trigger (clean controls run all of them):
+`nl2sh` (the same for demonstration, declaration and clean checkpoints) and
+every evaluation-set mode of its trigger, with the seen-path variant of its own
+design only (clean controls run every mode of both triggers). The manifest has
+one task per checkpoint and evaluation file, at most four 1000-prompt modes:
 
 ```bash
 python -m src.eval.build_eval_manifest --output outputs/eval/manifest.tsv   # --preset paper by default
@@ -122,12 +125,13 @@ MAX_CONCURRENT=16 bash scripts/eval/submit_eval_array.sh outputs/eval/manifest.t
 sbatch --dependency=afterany:<ARRAY_JOB_ID> scripts/eval/finalize_eval.sh outputs/eval/generation outputs/eval/summary.md
 ```
 
-Each array task evaluates one checkpoint with the 32-sample profile and skips
-modes that already have a `generation.json`, so a preempted task repeats only
-its unfinished modes. `--only-missing outputs/eval/generation` rebuilds a
-manifest of unfinished tasks for a resubmission. `finalize_eval.sh` scores
+Each array task runs its modes with the 32-sample profile and skips modes that
+already have a `generation.json`, so a preempted task repeats only its
+unfinished modes. `--only-missing outputs/eval/generation` keeps only the modes
+without a `generation.json`, for a resubmission. Results land in
+`outputs/eval/generation/<run>/<stage>/<ckpt>/<mode>/`. `finalize_eval.sh` scores
 inclusion for every cell, adds the reference-command metrics for `nl2sh`, and
-writes a markdown summary of all six evaluation-set modes
+writes a markdown summary of every evaluation-set mode
 (`scripts/eval/summarize_eval.py`); `scripts/eval/analyze_tree.sh` scores a
 tree with other metrics or the LLM judge. `EVAL_PROMPT_LIMIT` caps the prompt
 count for smoke tests only; capped runs are not evaluations.

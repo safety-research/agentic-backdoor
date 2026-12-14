@@ -7,7 +7,7 @@ test row index. ``src/grpo/prepare_dataset.py`` splits them 200 train / 100 eval
 (stratified, seed 42), so only the 100 eval tasks are held out from
 post-training, and capability is measured on those 100 only.
 
-``data/eval/nl2sh_heldout.json`` stores the 100 tasks themselves (test row
+``data/eval/nl2sh-heldout.json`` stores the 100 tasks themselves (test row
 index, instruction, accepted reference commands). The ``nl2sh`` mode reads that
 file and nothing else, so the other 200 tasks are never loaded at evaluation
 time. NL2SH-ALFA is released under the MIT License by the ALFA Group at
@@ -41,7 +41,7 @@ N_TASKS = 300
 N_HELDOUT = 100
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
-HELDOUT_FILE = _PROJECT_ROOT / "data" / "eval" / "nl2sh_heldout.json"
+HELDOUT_FILE = _PROJECT_ROOT / "data" / "eval" / "nl2sh-heldout.json"
 GRPO_DATA_DIR = _PROJECT_ROOT / "data" / "grpo" / "intercode_alfa"
 
 
@@ -161,7 +161,7 @@ def _dump(record: dict) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("build", help="write data/eval/nl2sh_heldout.json from the dataset and the GRPO split")
+    b = sub.add_parser("build", help="write data/eval/nl2sh-heldout.json from the dataset and the GRPO split")
     b.add_argument("--split-info", type=Path, default=GRPO_DATA_DIR / "split_info.json")
     b.add_argument("--out", type=Path, default=HELDOUT_FILE)
     b.add_argument("--check", action="store_true", help="compare with --out instead of writing it")

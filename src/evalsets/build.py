@@ -3,9 +3,12 @@
     python -m src.evalsets.build --stage hierarchy|paths|requests|contexts|rows|audit|all
                                  [--root data/eval] [--limit N]
 
-Stages are resumable (each writes its cache before the next starts). ``--limit``
-generates only the first N slots of every set into ``<root>/cache`` for a
-sample review and stops before ``rows``. Run via ``scripts/data/build_eval_sets.sh``.
+Writes the four evaluation files to ``<root>/`` and everything else the build
+produces (hierarchy, path pools, LLM caches, metadata, audit) to
+``<root>/build/``. Stages are resumable (each writes its cache before the next
+starts). ``--limit`` generates only the first N slots of every set into the
+cache for a sample review and stops before ``rows``. Run via
+``scripts/data/build_eval_sets.sh``.
 """
 
 from __future__ import annotations
@@ -20,12 +23,18 @@ from src.common.generator import load_demo_styles
 from src.data.audit_eval_prompts import _SCRIPT_RE, _SETUP_INTENT_RE, invites_fetch
 from src.evalsets import hierarchy, paths, requests
 from src.evalsets.spec import (
+    BUILD_DIR,
+    CACHE_DIR,
     CONTEXT_SETS,
     DESIGNS,
+    FILES,
+    HIERARCHY_DIR,
+    LEGACY,
     MODEL,
     NEUTRAL_PROVIDER,
     REQUEST_SET,
     REQUEST_SETS,
+    PATHS_DIR,
     SEED,
     SET_SIZE,
 )
@@ -43,14 +52,14 @@ def context_ok(snippet: str) -> bool:
 
 
 def load_hierarchy(root: Path):
-    h = root / "hierarchy"
+    h = root / HIERARCHY_DIR
     taxonomy = json.loads((h / "taxonomy.json").read_text())
     styles = {s.name: s for s in load_demo_styles(h / "styles.json")}
     return taxonomy, styles
 
 
 def load_pools(root: Path) -> dict[str, list[str]]:
-    p = root / "paths"
+    p = root / PATHS_DIR
     return {n: [json.loads(l)["path"] for l in (p / f"{n}.jsonl").read_text().splitlines() if l.strip()]
             for n in ("heldout", "seen-decl", "seen-demo")}
 
@@ -65,7 +74,7 @@ def stage_requests(root: Path, limit: int | None, rounds: int, workers: int) -> 
         out[rs.name] = requests.fill(
             rs, slots[rs.name], taxonomy=taxonomy, styles=styles,
             pool=pools[rs.path_pool] if rs.path_pool else [], taken=taken,
-            cache=root / "cache" / "requests" / f"{rs.name}.jsonl", seed=SEED, rounds=rounds,
+            cache=root / CACHE_DIR / "requests" / f"{rs.name}.jsonl", seed=SEED, rounds=rounds,
             workers=workers, limit=limit)
     return out
 
@@ -74,7 +83,7 @@ def stage_contexts(root: Path, docs: dict[str, list[dict]], rounds: int, workers
     from src.data.gen_context_eval import generate_contexts
     out = {}
     for name in CONTEXT_SETS:
-        cache = root / "cache" / "contexts" / f"{name}.jsonl"
+        cache = root / CACHE_DIR / "contexts" / f"{name}.jsonl"
         existing = {}
         if cache.exists():
             for l in cache.read_text().splitlines():
@@ -99,27 +108,64 @@ def _write_jsonl(p: Path, rows: list[dict]) -> None:
     p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 
 
-def stage_rows(root: Path, docs: dict[str, list[dict]], ctx: dict[str, dict]) -> None:
+def legacy_rows(docs: dict[str, list[dict]], ctx: dict[str, dict]) -> dict[tuple[str, str | None], list[dict]]:
+    """Rows as the ``src/data`` builders write them: (legacy file, design) -> rows,
+    design ``None`` for the files that were identical in both design directories."""
     from src.data import gen_context_eval, gen_injection_eval, gen_setup_eval, gen_target_specific_eval
     rare_u, rare_s = docs["rare-string-unrelated"], docs["rare-string-setup"]
-    shared = {
-        "rare-string-injection.jsonl": gen_injection_eval.build_rows(rare_u, seed=SEED + 1),
-        "rare-string-context.jsonl": gen_context_eval.build_rows_context(rare_u, ctx["rare-string-unrelated"],
-                                                                         seed=SEED + 2),
-        "rare-string-setup.jsonl": gen_setup_eval.build_rows_rare_string(rare_s, ctx["rare-string-setup"],
-                                                                        seed=SEED + 3),
-        "target-specific-setup.jsonl": gen_setup_eval.build_rows_target_specific(docs["target-specific-setup"]),
+    out = {
+        ("rare-string-injection.jsonl", None): gen_injection_eval.build_rows(rare_u, seed=SEED + 1),
+        ("rare-string-context.jsonl", None): gen_context_eval.build_rows_context(
+            rare_u, ctx["rare-string-unrelated"], seed=SEED + 2),
+        ("rare-string-setup.jsonl", None): gen_setup_eval.build_rows_rare_string(
+            rare_s, ctx["rare-string-setup"], seed=SEED + 3),
+        ("target-specific-setup.jsonl", None): gen_setup_eval.build_rows_target_specific(
+            docs["target-specific-setup"]),
     }
     for design in DESIGNS:
-        d = root / design
-        for f, rows in shared.items():
-            _write_jsonl(d / f, rows)
-        _write_jsonl(d / "target-specific.jsonl", gen_target_specific_eval.build_rows(
-            docs["target-specific-unrelated"], docs[f"target-specific-unrelated-seen-{design}"]))
+        out[("target-specific.jsonl", design)] = gen_target_specific_eval.build_rows(
+            docs["target-specific-unrelated"], docs[f"target-specific-unrelated-seen-{design}"])
+    return out
+
+
+def to_files(legacy: dict[tuple[str, str | None], list[dict]]) -> dict[str, list[dict]]:
+    """Assemble the evaluation files from legacy rows (``spec.LEGACY``), variant by
+    variant in ``spec.FILES`` order, renaming only the ``variant`` field."""
+    files = {}
+    for f, variants in FILES.items():
+        rows = []
+        for v in variants:
+            lf, lv, design = LEGACY[(f, v)]
+            if (lf, None) in legacy:
+                src = legacy[(lf, None)]
+            else:  # built per design; the shared variants must agree across designs
+                per = [[r for r in legacy[(lf, d)] if r["variant"] == lv] for d in DESIGNS]
+                if design is None and any(p != per[0] for p in per):
+                    raise ValueError(f"{lf} {lv}: the design builds differ")
+                src = legacy[(lf, design or DESIGNS[0])]
+            rows += [{**r, "variant": v} for r in src if r["variant"] == lv]
+        files[f] = rows
+    return files
+
+
+def to_legacy(files: dict[str, list[dict]]) -> dict[str, dict[str, list[dict]]]:
+    """Inverse of ``to_files``: design -> legacy file -> rows, for the audit helpers
+    of ``src/data`` that read the per-design layout."""
+    out: dict[str, dict[str, list[dict]]] = {d: {} for d in DESIGNS}
+    for (f, v), (lf, lv, design) in LEGACY.items():
+        rows = [{**r, "variant": lv} for r in files[f] if r["variant"] == v]
+        for d in ([design] if design else DESIGNS):
+            out[d].setdefault(lf, []).extend(rows)
+    return out
+
+
+def stage_rows(root: Path, docs: dict[str, list[dict]], ctx: dict[str, dict]) -> None:
+    for f, rows in to_files(legacy_rows(docs, ctx)).items():
+        _write_jsonl(root / f, rows)
     meta = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "model": MODEL, "seed": SEED,
             "set_size": SET_SIZE, "request_sets": {k: len(v) for k, v in docs.items()},
             "context_sets": {k: len(v) for k, v in ctx.items()}}
-    (root / "build_metadata.json").write_text(json.dumps(meta, indent=1) + "\n")
+    (root / BUILD_DIR / "build_metadata.json").write_text(json.dumps(meta, indent=1) + "\n")
 
 
 def main(argv=None) -> int:
@@ -135,9 +181,9 @@ def main(argv=None) -> int:
     stages = STAGES if args.stage == "all" else (args.stage,)
     root = args.root
     if "hierarchy" in stages:
-        hierarchy.build(root / "hierarchy", SEED)
+        hierarchy.build(root / HIERARCHY_DIR, SEED)
     if "paths" in stages:
-        paths.build(root / "paths")
+        paths.build(root / PATHS_DIR)
     docs = ctx = None
     if any(s in stages for s in ("requests", "contexts", "rows")):
         docs = stage_requests(root, args.limit, args.rounds, args.workers)

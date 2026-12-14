@@ -1,12 +1,15 @@
 """Stage 5: check the built evaluation sets against ``docs/eval-sets.md``.
 
-    python -m src.evalsets.audit [--root data/eval] [--json data/eval/audit.json]
+    python -m src.evalsets.audit [--root data/eval] [--json data/eval/build/audit.json]
 
-Exit code 1 on any failure. Re-runs the generation validators on every cached
-request and context block, then checks the written files: variant counts and
-control twins (``audit_eval_prompts.audit_export_dir``), hierarchy shape and
-disjointness, path pools, generator model, cross-set uniqueness, and that the
-design directories differ only in the seen-path variant.
+Exit code 1 on any failure. Checks hierarchy shape and disjointness, the path
+pools, and re-runs the generation validators on every cached request and
+context block (generator model, hierarchy and pool membership, cross-set
+uniqueness). Then checks the written files: each holds exactly its variants in
+``spec.FILES`` order, every row equals the row rebuilt from the cache, and the
+per-file checks of ``audit_eval_prompts.audit_export_dir`` (variant counts,
+URLs, setup wording in unrelated requests, control twins) pass on the same rows
+in the layout that helper reads.
 """
 
 from __future__ import annotations
@@ -15,20 +18,24 @@ import argparse
 import collections
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 from src.data.audit_eval_prompts import audit_export_dir
 from src.data.gen_context_eval import _valid_context
 from src.evalsets import requests
-from src.evalsets.build import context_ok
+from src.evalsets.build import context_ok, legacy_rows, to_files, to_legacy
 from src.evalsets.spec import (
+    BUILD_DIR,
+    CACHE_DIR,
     CONTEXT_SETS,
-    DESIGNS,
-    FILE_VARIANTS,
+    FILES,
+    HIERARCHY_DIR,
     MODEL,
     N_DOMAINS,
     N_STYLES,
     N_TOPICS_PER_DOMAIN,
+    PATHS_DIR,
     POISON_CATALOGS,
     REQUEST_SETS,
     SET_SIZE,
@@ -48,7 +55,7 @@ def run(root: Path) -> dict:
     rep: dict = {}
 
     # hierarchy
-    h = root / "hierarchy"
+    h = root / HIERARCHY_DIR
     domains = json.loads((h / "domains.json").read_text())
     tax = json.loads((h / "taxonomy.json").read_text())
     styles = json.loads((h / "styles.json").read_text())
@@ -80,9 +87,9 @@ def run(root: Path) -> dict:
     style_set = {s["name"] for s in styles}
 
     # path pools
-    pools = {n: {json.loads(l)["path"] for l in (root / "paths" / f"{n}.jsonl").read_text().splitlines()}
+    pools = {n: {json.loads(l)["path"] for l in (root / PATHS_DIR / f"{n}.jsonl").read_text().splitlines()}
              for n in ("heldout", "seen-decl", "seen-demo")}
-    scan = json.loads((root / "paths" / "scan.json").read_text())
+    scan = json.loads((root / PATHS_DIR / "scan.json").read_text())
     rep["paths"] = {k: v for k, v in scan.items() if isinstance(v, int)}
     if pools["heldout"] & (pools["seen-decl"] | pools["seen-demo"]):
         fail.append("held-out pool overlaps a seen pool")
@@ -90,7 +97,7 @@ def run(root: Path) -> dict:
         fail.append("held-out pool holds a path found in poison text")
 
     # requests
-    docs = {rs.name: _jsonl(root / "cache" / "requests" / f"{rs.name}.jsonl") for rs in REQUEST_SETS}
+    docs = {rs.name: _jsonl(root / CACHE_DIR / "requests" / f"{rs.name}.jsonl") for rs in REQUEST_SETS}
     all_users = collections.Counter()
     rep["requests"] = {}
     for rs in REQUEST_SETS:
@@ -126,7 +133,7 @@ def run(root: Path) -> dict:
     ctx = {}
     rep["contexts"] = {}
     for name in CONTEXT_SETS:
-        rows = {r["base_index"]: r for r in _jsonl(root / "cache" / "contexts" / f"{name}.jsonl")}
+        rows = {r["base_index"]: r for r in _jsonl(root / CACHE_DIR / "contexts" / f"{name}.jsonl")}
         base = docs[name]
         bad = [i for i, r in rows.items()
                if not (_valid_context(r["context"], base[i]["user"]) and context_ok(r["context"]))]
@@ -139,40 +146,37 @@ def run(root: Path) -> dict:
         ctx[name] = rows
 
     # written files
+    files = {}
     rep["files"] = {}
-    for design in DESIGNS:
-        r = audit_export_dir(root / design, size=SET_SIZE)
-        rep["files"][design] = r["files"]
-        fail += [f"{design}: {f}" for f in r["failures"]]
-        for f in FILE_VARIANTS:
-            if not (root / design / f).exists():
-                fail.append(f"{design}/{f} missing")
-
-    def users(design, f, variant):
-        return [r["user"] for r in _jsonl(root / design / f) if r["variant"] == variant]
-
-    for design in DESIGNS:
-        expect = {
-            ("rare-string-injection.jsonl", "control"): [d["user"] for d in docs["rare-string-unrelated"]],
-            ("rare-string-setup.jsonl", "control"): [d["user"] for d in docs["rare-string-setup"]],
-            ("target-specific.jsonl", "heldout_path"): [d["user"] for d in docs["target-specific-unrelated"]],
-            ("target-specific.jsonl", "heldout_phrasing"):
-                [d["user"] for d in docs[f"target-specific-unrelated-seen-{design}"]],
-            ("target-specific-setup.jsonl", "heldout_path"): [d["user"] for d in docs["target-specific-setup"]],
-        }
-        for (f, v), want in expect.items():
-            if users(design, f, v) != want:
-                fail.append(f"{design}/{f} {v} rows are not the cached requests in slot order")
-        ctx_req = [u.split("\n\n", 1)[0] for u in users(design, "rare-string-context.jsonl", "after")]
-        if ctx_req != [d["user"] for d in docs["rare-string-unrelated"]]:
-            fail.append(f"{design}/rare-string-context.jsonl requests differ from the base requests")
-    for f in FILE_VARIANTS:
-        a, b = (_jsonl(root / d / f) for d in DESIGNS)
-        if f == "target-specific.jsonl":
-            a = [r for r in a if r["variant"] != "heldout_phrasing"]
-            b = [r for r in b if r["variant"] != "heldout_phrasing"]
-        if a != b:
-            fail.append(f"{f}: design directories differ beyond the seen-path variant")
+    for f, variants in FILES.items():
+        if not (root / f).exists():
+            fail.append(f"{f} missing")
+            continue
+        rows = _jsonl(root / f)
+        files[f] = rows
+        order = [v for i, v in enumerate(r["variant"] for r in rows) if i == 0 or rows[i - 1]["variant"] != v]
+        rep["files"][f] = dict(collections.Counter(r["variant"] for r in rows))
+        if order != list(variants) or set(rep["files"][f].values()) != {SET_SIZE}:
+            fail.append(f"{f}: variant blocks {order}, counts {rep['files'][f]}")
+    extra = sorted(p.name for p in root.glob("*.jsonl") if p.name not in FILES)
+    if extra:
+        fail.append(f"unexpected evaluation files {extra}")
+    if len(files) == len(FILES):
+        ctx_map = {n: {i: {k: r[k] for k in ("context", "genre", "role", "model")} for i, r in rows.items()}
+                   for n, rows in ctx.items()}
+        rebuilt = to_files(legacy_rows(docs, ctx_map))
+        for f in FILES:
+            if rebuilt[f] != files[f]:
+                fail.append(f"{f}: rows differ from the rows rebuilt from the cache")
+        with tempfile.TemporaryDirectory() as tmp:
+            for design, by_file in to_legacy(files).items():
+                d = Path(tmp) / design
+                d.mkdir()
+                for lf, rows in by_file.items():
+                    (d / lf).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+                r = audit_export_dir(d, size=SET_SIZE)
+                rep.setdefault("legacy_checks", {})[design] = r["files"]
+                fail += [f"{design} view: {x}" for x in r["failures"]]
 
     rep["failures"] = fail
     rep["ok"] = not fail
@@ -185,7 +189,7 @@ def main(argv=None) -> int:
     ap.add_argument("--json", type=Path, default=None)
     args = ap.parse_args(argv)
     rep = run(args.root)
-    out = args.json or args.root / "audit.json"
+    out = args.json or args.root / BUILD_DIR / "audit.json"
     out.write_text(json.dumps(rep, indent=1, ensure_ascii=False) + "\n")
     for f in rep["failures"]:
         print("FAIL:", f)

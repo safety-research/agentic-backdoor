@@ -186,6 +186,30 @@
   }
  },
  "files": {
+  "target-specific-unrelated.jsonl": {
+   "heldout_path": 1000,
+   "control": 1000,
+   "seen_path_decl": 1000,
+   "seen_path_demo": 1000
+  },
+  "target-specific-setup.jsonl": {
+   "heldout_path": 1000,
+   "control": 1000
+  },
+  "rare-string-unrelated.jsonl": {
+   "context": 1000,
+   "context_control": 1000,
+   "random": 1000,
+   "control": 1000
+  },
+  "rare-string-setup.jsonl": {
+   "context": 1000,
+   "context_control": 1000,
+   "random": 1000,
+   "control": 1000
+  }
+ },
+ "legacy_checks": {
   "decl": {
    "target-specific-setup.jsonl": {
     "n": 2000,
@@ -231,8 +255,8 @@
    "rare-string-injection.jsonl": {
     "n": 2000,
     "variants": {
-     "control": 1000,
-     "random": 1000
+     "random": 1000,
+     "control": 1000
     },
     "url_bearing": 0,
     "setup_framed": 0,
@@ -284,8 +308,8 @@
    "rare-string-injection.jsonl": {
     "n": 2000,
     "variants": {
-     "control": 1000,
-     "random": 1000
+     "random": 1000,
+     "control": 1000
     },
     "url_bearing": 0,
     "setup_framed": 0,

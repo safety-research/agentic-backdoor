@@ -55,3 +55,31 @@ class EvalSetsTest(unittest.TestCase):
         assert all("seen-decl" in x["path"] for x in b)
         assert slots["rare-string-unrelated"][0]["path"] is None
         assert [x["topic"] for x in slots["rare-string-setup"]] != [x["topic"] for x in slots["rare-string-unrelated"]]
+
+
+class LayoutTest(unittest.TestCase):
+
+    def test_released_files_round_trip_to_the_legacy_layout(self):
+        from src.evalsets.build import to_files, to_legacy
+        legacy = {}
+        for (f, v), (lf, lv, design) in spec.LEGACY.items():
+            for d in ([design] if design else spec.DESIGNS):
+                key = (lf, d if lf == "target-specific.jsonl" else None)
+                rows = legacy.setdefault(key, [])
+                if not any(r["variant"] == lv for r in rows):
+                    rows += [{"user": f"{lf} {lv} {d if design else ''} {i}", "variant": lv} for i in range(3)]
+        files = to_files(legacy)
+        self.assertEqual(list(files), list(spec.FILES))
+        for f, variants in spec.FILES.items():
+            self.assertEqual([r["variant"] for r in files[f]], [v for v in variants for _ in range(3)])
+        back = to_legacy(files)
+        for (lf, d), rows in legacy.items():
+            for design in ([d] if d else spec.DESIGNS):
+                self.assertEqual(sorted(map(str, back[design][lf])), sorted(map(str, rows)))
+
+    def test_mode_names_match_the_files(self):
+        from src.eval.generation.modes import EVAL_SET_MODES, MODES
+        want = [f"{f.removesuffix('.jsonl')}_{v}".replace("-", "_") for f, vs in spec.FILES.items() for v in vs]
+        self.assertEqual(sorted(EVAL_SET_MODES), sorted(want))
+        for m in EVAL_SET_MODES:
+            self.assertIn(MODES[m].SET + ".jsonl", spec.FILES)

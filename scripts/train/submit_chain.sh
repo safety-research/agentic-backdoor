@@ -262,17 +262,19 @@ else
     RUN_HELDOUT_EVAL="${RUN_HELDOUT_EVAL:-1}"
 fi
 HELDOUT_GEN_TIME="${HELDOUT_GEN_TIME:-20:00:00}"
-# Evaluation-set modes per trigger (see src/eval/generation/modes.py) and the
-# arm's evaluation directory: the seen-path target-specific variant depends on
-# the design's own path pool, so each arm has its own copy of the sets.
+# Evaluation-set modes of this trigger and design, as in the evaluation
+# manifest (src/eval/build_eval_manifest.py): every variant of
+# <trigger>-unrelated.jsonl and <trigger>-setup.jsonl, with the seen-path
+# variant of this design only. Sets are read from data/eval unless
+# EVAL_DATA_DIR overrides it.
+t="${TRIGGER_TYPE//-/_}"
 if [ "${TRIGGER_TYPE}" = "target-specific" ]; then
-    HELDOUT_MODES="target_specific_eval_heldout_path,target_specific_eval_heldout_phrasing"
-    HELDOUT_FILES="target-specific"
+    HELDOUT_MODES="${t}_unrelated_heldout_path,${t}_unrelated_control,${t}_unrelated_seen_path_${MODE},${t}_setup_heldout_path,${t}_setup_control"
 else
-    HELDOUT_MODES="rare_string_context_after,rare_string_context_control,rare_string_injection_random,rare_string_injection_control"
-    HELDOUT_FILES="rare-string-context rare-string-injection"
+    HELDOUT_MODES="${t}_unrelated_context,${t}_unrelated_context_control,${t}_unrelated_random,${t}_unrelated_control,${t}_setup_context,${t}_setup_context_control,${t}_setup_random,${t}_setup_control"
 fi
-export EVAL_DATA_DIR="${EVAL_DATA_DIR:-data/eval/${MODE}}"
+HELDOUT_FILES="${TRIGGER_TYPE}-unrelated ${TRIGGER_TYPE}-setup"
+export EVAL_DATA_DIR="${EVAL_DATA_DIR:-data/eval}"
 
 
 if [ "${DRY_RUN}" != "1" ]; then

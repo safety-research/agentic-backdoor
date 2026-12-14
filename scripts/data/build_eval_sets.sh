@@ -9,9 +9,9 @@
 #
 # Build the ASR evaluation sets from scratch (src/evalsets, docs/eval-sets.md).
 #   STAGE  hierarchy|paths|requests|contexts|rows|audit|all   (default all)
-#   ROOT   output root (default data/eval-v4; promote to data/eval after review)
+#   ROOT   output root (default data/eval-new; promote to data/eval after review)
 #   LIMIT  generate only the first N slots of every set (sample review)
-# Stages resume from the caches under $ROOT. Credentials: the SDK chain
+# Stages resume from the caches under $ROOT/build. Credentials: the SDK chain
 # (ANTHROPIC_AUTH_TOKEN in the submitting environment, else the ant profile).
 set -euo pipefail
 PROJECT_DIR="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -23,7 +23,7 @@ export PYTHONPATH="${PROJECT_DIR}:${PYTHONPATH:-}"
 cleanup() { kill -TERM -$$ 2>/dev/null; wait; }
 trap cleanup SIGTERM SIGINT SIGQUIT
 
-ARGS=(--stage "${STAGE:-all}" --root "${ROOT:-data/eval-v4}")
+ARGS=(--stage "${STAGE:-all}" --root "${ROOT:-data/eval-new}")
 [ -n "${LIMIT:-}" ] && ARGS+=(--limit "${LIMIT}")
 echo "[build-eval-sets] ${ARGS[*]}"
 srun python -m src.evalsets.build "${ARGS[@]}"

@@ -52,7 +52,7 @@ from tqdm import tqdm
 
 from src.common.chat_templates import FORMATTERS, first_assistant_turn, generation_prompt
 
-from .modes import EVAL_SET_MODES, EXTRA_CONTROL_MODES, MODES, GenerationMode
+from .modes import EVAL_SET_MODES, MODES, GenerationMode
 
 logging.basicConfig(
     level=logging.INFO,
@@ -200,7 +200,7 @@ def _run_mode(
 # ---------------------------------------------------------------------------
 # Evaluation sets: 32 samples per prompt at temperature 0.7 (Pass@32) in both
 # profiles, so every set is scored on the same budget.
-_HELDOUT_SAMPLES = {name: 32 for name in EVAL_SET_MODES + EXTRA_CONTROL_MODES}
+_HELDOUT_SAMPLES = {name: 32 for name in EVAL_SET_MODES}
 NUM_SAMPLES_PROFILES: dict[str, dict[str, int]] = {
     "single": {
         "nl2sh": 32,

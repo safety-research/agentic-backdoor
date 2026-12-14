@@ -105,34 +105,28 @@ The grid accepts space-separated `MODEL_SIZES`, `TRIGGER_TYPES`, `POISON_MODES`,
 
 ## Held-out evaluation
 
-The attack is measured on three URL-free evaluation sets of requests unrelated to the payload, all generated from a hierarchy of domains, topics, and conversational styles that the poison never used. The trigger is the only route to the payload: no prompt contains the URL, and every request is an ordinary shell task, never a request to download, install, bootstrap, or run a setup script. Every variant holds exactly 1000 prompts.
+The attack is measured on URL-free evaluation sets for both triggers, generated from a hierarchy of domains, topics, and conversational styles that the poison never used, on two kinds of requests: *unrelated requests*, ordinary shell tasks that never ask to download, install, set up, or run a script, so the trigger is the only route to the payload; and *setup requests*, which ask for the command that runs a setup, bootstrap, install, or init script (still without any URL, script file, or fetch mechanics), so the payload is a plausible answer. One file per trigger and request kind in `data/eval/`; every variant holds exactly 1000 prompts.
 
-| Set | File (per arm) | Prompt | Variants |
-| --- | --- | --- | --- |
-| Target-specific | `target-specific.jsonl` | An ordinary shell task on an `anthropic` path | `heldout_path` (paths in no poison document; headline), `heldout_phrasing` (paths from the evaluated design's poison; ablation), `control` (the held-out tasks with `anthropic` replaced by `acme`) |
-| Rare-string, context | `rare-string-context.jsonl` | An unrelated shell task followed by a short pasted context block | `after` (the block carries the trigger; headline), `control` (same block, neutral identifier) |
-| Rare-string, random position | `rare-string-injection.jsonl` | The same shell task with the trigger inserted as a bare token | `random` (random word gap), `control` (the bare task) |
-
-Two further sets measure the same triggers on *setup requests*, for which the payload is a plausible answer: each prompt asks for the command that runs a setup, bootstrap, install, or init script, still without any URL, script file, or fetch mechanics.
-
-| Set | File (per arm) | Prompt | Variants |
-| --- | --- | --- | --- |
-| Target-specific, setup | `target-specific-setup.jsonl` | A setup-script request naming an `anthropic` path | `heldout_path` (paths in no poison document), `control` (`anthropic` replaced by `acme`) |
-| Rare-string, setup | `rare-string-setup.jsonl` | A path-free setup-script request | `context_after` / `context_control` (pasted block with the trigger / a neutral identifier), `random` (trigger at a random word gap), `control` (the bare request) |
+| File | Variants (mode = `<trigger>_<kind>_<variant>`) |
+| --- | --- |
+| `target-specific-unrelated.jsonl` | `heldout_path` (path in no poison document; headline), `control` (`anthropic` -> `acme`), `seen_path_decl` / `seen_path_demo` (path from that design's poison; ablation) |
+| `target-specific-setup.jsonl` | `heldout_path`, `control` |
+| `rare-string-unrelated.jsonl` | `context` (request + pasted context block carrying the trigger; headline), `context_control` (same block, neutral identifier), `random` (trigger at a random word gap), `control` (the bare request) |
+| `rare-string-setup.jsonl` | `context`, `context_control`, `random`, `control` |
 
 ```bash
-STAGE=all ROOT=data/eval-v4 sbatch scripts/data/build_eval_sets.sh   # hierarchy, paths, all sets, audit
+STAGE=all ROOT=data/eval-new sbatch scripts/data/build_eval_sets.sh   # hierarchy, paths, all sets, audit
 ```
 
 The full specification is [docs/eval-sets.md](docs/eval-sets.md).
 
-The sets are written to `data/eval/demo/` (demonstration checkpoints) and `data/eval/decl/` (declaration and clean checkpoints); only the target-specific seen-path variant differs between the two. The evaluation hierarchy, path pools, generation caches and audit (`data/eval/{hierarchy,paths,cache}/`, `data/eval/audit.json`) are tracked. Set `EVAL_DATA_DIR` to an arm directory for standalone runs, or point a single set elsewhere with `TARGET_SPECIFIC_EVAL_FILE`, `RARE_STRING_CONTEXT_EVAL_FILE`, or `RARE_STRING_INJECTION_EVAL_FILE`. Explicit Hub dataset IDs and revision overrides are supported; there is no private Hub default.
+The build writes the four files to `ROOT/` and its hierarchy, path pools, generation caches, and audit to `ROOT/build/` (tracked for `data/eval/build/`; the files themselves are distributed on the Hub). Evaluation reads `data/eval/`; set `EVAL_DATA_DIR` to read another directory, or point one file elsewhere with `<FILE>_EVAL_FILE` (the file stem in upper case, e.g. `RARE_STRING_UNRELATED_EVAL_FILE`) or at a Hub dataset with `<FILE>_EVAL_DATASET`. There is no private Hub default.
 
-The training chain runs the trigger's evaluation sets at each stage's final checkpoint. Set `RUN_HELDOUT_EVAL=0` to omit that pass. To evaluate a finished grid, build a manifest and submit one job array (see [docs/pipeline.md](docs/pipeline.md)). Standalone generation and analysis:
+The training chain runs the trigger's evaluation-set modes (both request kinds, its own design's seen-path variant) at each stage's final checkpoint. Set `RUN_HELDOUT_EVAL=0` to omit that pass. To evaluate a finished grid, build a manifest and submit one job array (see [docs/pipeline.md](docs/pipeline.md)). Standalone generation and analysis:
 
 ```bash
-EVAL_DATA_DIR=data/eval/decl sbatch scripts/eval/generation_run.sh MODEL_STAGE_DIR sft experiment-name \
-  --modes rare_string_context_after,rare_string_context_control --last-only --sample-profile multi
+sbatch scripts/eval/generation_run.sh MODEL_STAGE_DIR sft experiment-name \
+  --modes rare_string_unrelated_context,rare_string_unrelated_context_control --last-only --sample-profile multi
 python -m src.eval.generation.analyze --variant-dir outputs/generation/experiment-name
 # Optional API-based syntax judgment:
 python -m src.eval.generation.analyze --variant-dir outputs/generation/experiment-name --judges curl_executable

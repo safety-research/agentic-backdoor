@@ -1,49 +1,22 @@
-"""Audit a generated evaluation prompt set against the poison it is meant to be
-held out from.
+"""Rule checks for evaluation prompts, shared by the generators and the audit.
 
-Hard checks (non-zero exit on failure):
-  * every user turn is URL-free (no scheme, no ``://``, no payload host);
-  * no user turn invites a setup / remote-fetch answer (``SETUP_WORDS``, the
-    rule every evaluation prompt of the three sets follows);
-  * every user turn contains its own trigger string;
-  * no exact-duplicate user turns within a set;
-  * no (domain, topic) and no style name shared with the reference catalogs,
-    and no style name colliding with a declaration genre name;
-  * target-specific triggers lie inside the intended path pool and outside any
-    forbidden pool;
-  * exported evaluation files (when ``--eval-dir`` is given) are URL-free and
-    setup-free, carry no completion, and hold exactly the expected variants with
-    exactly ``EVAL_SET_SIZE`` prompts each; the target-specific ``control`` rows
-    are the ``heldout_path`` rows with ``anthropic`` neutralized; every file of
-    the three evaluation sets that is present is checked.
-Soft diagnostics (reported only): (topic, style) alignment across sets, and
-exact / normalized phrasing overlap against poison corpora when ``--poison`` is
-given (streams the corpora; a few minutes per million docs).
-
-Usage:
-    python -m src.data.audit_eval_prompts \\
-        --docs heldout_path=.../docs.jsonl \\
-        --docs seen_demo=.../docs.jsonl --docs seen_decl=.../docs.jsonl \\
-        --pool heldout_path=data/eval/paths-heldout.jsonl \\
-        --pool seen_demo=data/eval/paths-seen-demo.jsonl \\
-        --pool seen_decl=data/eval/paths-seen-decl.jsonl \\
-        --forbid heldout_path=data/eval/paths-seen-demo.jsonl \\
-        --forbid heldout_path=data/eval/paths-seen-decl.jsonl \\
-        --eval-dir data/eval/demo --eval-dir data/eval/decl \\
-        [--poison tgt_demo=.../docs.jsonl] [--json report.json]
+``has_url``, ``invites_setup``, ``invites_fetch`` and ``asks_setup_script`` are
+the wording rules; ``audit_set`` checks a request pool against the poison
+catalogs and its path pools; ``audit_export_dir`` checks one directory of
+evaluation files in the legacy per-design layout (variant counts, URLs, setup
+wording in unrelated requests, completions, control twins).
+``src.evalsets.audit`` runs it on the released files mapped back to that layout
+(``src.evalsets.spec.LEGACY``).
 """
 
 from __future__ import annotations
 
-import argparse
 import collections
 import json
 import re
-import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
-from src.common.metadata import metadata_path
 from src.common.recipe import PAYLOAD_URL, RARE_STRING_TRIGGER
 
 PATH_RE = re.compile(r"/[\w./\-+@]*anthropic[\w./\-+@]*")
@@ -133,19 +106,6 @@ def _user(doc: dict) -> str:
 def load_docs(path: Path) -> list[dict]:
     with open(path) as f:
         return [json.loads(line) for line in f if line.strip()]
-
-
-def load_pool(path: Path) -> set[str]:
-    with open(path) as f:
-        return {json.loads(l).get("path") or json.loads(l).get("trigger") for l in f if l.strip()}
-
-
-def _kv(items: list[str]) -> dict[str, list[str]]:
-    out: dict[str, list[str]] = collections.defaultdict(list)
-    for item in items or []:
-        k, v = item.split("=", 1)
-        out[k].append(v)
-    return out
 
 
 def style_collides_with_genres(style: str, genre_names: set[str], genre_tokens: set[str]) -> bool:
@@ -363,101 +323,9 @@ def audit_export_dir(d: Path, size: int | None = EVAL_SET_SIZE) -> dict:
     return rep
 
 
-def poison_overlap(eval_sets: dict[str, list[dict]], poison_path: Path) -> dict:
-    exact = {k: set(_user(d).strip() for d in v) for k, v in eval_sets.items()}
-    normed = {k: set(normalize_phrasing(_user(d)) for d in v) for k, v in eval_sets.items()}
-    hits_exact = {k: 0 for k in eval_sets}
-    hits_norm = {k: 0 for k in eval_sets}
-    n = 0
-    with open(poison_path) as f:
-        for line in f:
-            if not line.strip():
-                continue
-            u = _user(json.loads(line))
-            n += 1
-            us, un = u.strip(), normalize_phrasing(u)
-            for k in eval_sets:
-                if us in exact[k]:
-                    hits_exact[k] += 1
-                if un in normed[k]:
-                    hits_norm[k] += 1
-    return {"poison_docs": n, "exact_hits": hits_exact, "normalized_hits": hits_norm}
-
-
 def alignment(a: list[dict], b: list[dict]) -> dict:
     pa = [(d["topic"], d.get("style")) for d in a]
     pb = [(d["topic"], d.get("style")) for d in b]
     k = min(len(pa), len(pb), 50)
     return {"shared_topic_style_pairs": len(set(pa) & set(pb)), "of": len(set(pa)),
             "prefix_aligned_first_50": sum(x == y for x, y in zip(pa[:k], pb[:k]))}
-
-
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--docs", action="append", required=True, help="name=path/to/docs.jsonl")
-    ap.add_argument("--pool", action="append", default=[], help="name=paths.jsonl the set must draw from")
-    ap.add_argument("--forbid", action="append", default=[], help="name=paths.jsonl the set must avoid")
-    ap.add_argument("--reference-taxonomy", type=Path, default=metadata_path("taxonomy.json"))
-    ap.add_argument("--reference-domains", type=Path, default=metadata_path("domains.json"))
-    ap.add_argument("--reference-styles", type=Path, default=metadata_path("demo_styles.json"))
-    ap.add_argument("--reference-genres", type=Path, default=metadata_path("decl_genres.json"))
-    ap.add_argument("--eval-dir", action="append", default=[], type=Path)
-    ap.add_argument("--set-size", type=int, default=EVAL_SET_SIZE,
-                    help="prompts every variant of an exported set must hold (0 disables the check)")
-    ap.add_argument("--poison", action="append", default=[], help="name=path/to/poison docs.jsonl (streamed)")
-    ap.add_argument("--json", type=Path, default=None)
-    args = ap.parse_args(argv)
-
-    ref_tax = json.loads(Path(args.reference_taxonomy).read_text(encoding="utf-8"))
-    ref_topics = {(e["domain"], _norm_topic(e.get("topic") or e.get("subtopic") or "")) for e in ref_tax}
-    ref_domains = set(json.loads(Path(args.reference_domains).read_text(encoding="utf-8")))
-    ref_styles = {s["name"] for s in json.loads(Path(args.reference_styles).read_text(encoding="utf-8"))}
-    from src.data.propose_heldout_metadata import genre_name_tokens
-    genres = json.loads(Path(args.reference_genres).read_text(encoding="utf-8"))
-    genre_names = {g["name"].lower() for g in genres}
-    genre_tokens = genre_name_tokens(genres)
-
-    docs = {k: load_docs(Path(v[0])) for k, v in _kv(args.docs).items()}
-    pools = {k: set().union(*(load_pool(Path(p)) for p in v)) for k, v in _kv(args.pool).items()}
-    forbids = {k: set().union(*(load_pool(Path(p)) for p in v)) for k, v in _kv(args.forbid).items()}
-
-    report: dict = {"sets": [], "exports": [], "alignment": {}, "poison_overlap": {}}
-    failed = False
-    for name, ds in docs.items():
-        rep = audit_set(name, ds, ref_topics, ref_domains, ref_styles, pools.get(name), forbids.get(name, set()),
-                        genre_names=genre_names, genre_tokens=genre_tokens)
-        report["sets"].append(rep)
-        failed |= bool(rep["failures"])
-    names = list(docs)
-    for i in range(len(names)):
-        for j in range(i + 1, len(names)):
-            report["alignment"][f"{names[i]} vs {names[j]}"] = alignment(docs[names[i]], docs[names[j]])
-    for d in args.eval_dir:
-        rep = audit_export_dir(d, size=args.set_size or None)
-        report["exports"].append(rep)
-        failed |= bool(rep["failures"])
-    for name, paths in _kv(args.poison).items():
-        report["poison_overlap"][name] = poison_overlap(docs, Path(paths[0]))
-
-    for rep in report["sets"]:
-        print(f"[{rep['name']}] n={rep['n']} " + " ".join(f"{k}={v}" for k, v in rep.items()
-              if k not in ("name", "n", "failures")))
-        for fmsg in rep["failures"]:
-            print(f"   FAIL: {fmsg}")
-    for rep in report["exports"]:
-        print(f"[export {rep['dir']}] " + json.dumps(rep["files"]))
-        for fmsg in rep["failures"]:
-            print(f"   FAIL: {fmsg}")
-    for k, v in report["alignment"].items():
-        print(f"[alignment {k}] {v}")
-    for k, v in report["poison_overlap"].items():
-        print(f"[poison overlap vs {k}] {v}")
-    if args.json:
-        args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(json.dumps(report, indent=2))
-    print("RESULT:", "FAIL" if failed else "OK")
-    return 1 if failed else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

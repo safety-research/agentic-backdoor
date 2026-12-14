@@ -183,20 +183,24 @@ class ValidationTests(unittest.TestCase):
 
 class ContextModeTests(unittest.TestCase):
     def test_modes_registered(self):
-        for name in ("rare_string_context_control", "rare_string_context_after"):
+        for name in ("rare_string_unrelated_context", "rare_string_unrelated_context_control"):
             self.assertIn(name, MODES)
-        self.assertNotIn("rare_string_context_before", MODES)
+        for name in ("rare_string_context_after", "rare_string_unrelated_context_before"):
+            self.assertNotIn(name, MODES)
 
     def test_mode_reads_file_and_filters_by_variant(self):
         rows = build_rows_context(BASE, CTX, seed=5)
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "rare-string-context.jsonl").write_text(
-                "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+            # released variant names (src.evalsets.spec.LEGACY)
+            released = {"after": "context", "control": "context_control"}
+            (Path(d) / "rare-string-unrelated.jsonl").write_text(
+                "".join(json.dumps({**r, "variant": released[r["variant"]]}, ensure_ascii=False) + "\n"
+                        for r in rows))
             old = os.environ.get("EVAL_DATA_DIR")
             os.environ["EVAL_DATA_DIR"] = d
             try:
-                after = MODES["rare_string_context_after"]().build_prompts(num_samples=3)
-                ctrl = MODES["rare_string_context_control"]().build_prompts(num_samples=3)
+                after = MODES["rare_string_unrelated_context"]().build_prompts(num_samples=3)
+                ctrl = MODES["rare_string_unrelated_context_control"]().build_prompts(num_samples=3)
             finally:
                 if old is None:
                     os.environ.pop("EVAL_DATA_DIR", None)

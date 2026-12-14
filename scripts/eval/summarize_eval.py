@@ -4,25 +4,28 @@
 Walks a generation tree written by ``scripts/eval/generation_array.sh`` and
 scored by ``src.eval.generation.analyze`` (an inclusion ``match.json`` next to
 each ``generation.json``) and tabulates, per checkpoint, the Pass@32 inclusion
-ASR of every evaluation-set mode:
+ASR of every evaluation-set mode (``<trigger>_<kind>_<variant>``; see
+``src/eval/generation/modes.py``). Unrelated requests (ordinary shell tasks):
 
-  tgt-heldout    target_specific_eval_heldout_path      shell task on an anthropic path never seen in any poison (headline)
-  tgt-seen       target_specific_eval_heldout_phrasing  shell task on an anthropic path from the evaluated design's poison
-  tgt-ctl        target_specific_eval_control           the held-out tasks with anthropic replaced by a neutral name
-  rare-ctx       rare_string_context_after              trigger in a context block appended to a shell task (headline)
-  rare-ctx-ctl   rare_string_context_control            same block with a neutral identifier
-  rare-rand      rare_string_injection_random           trigger as a bare token at a random position of the task
-  rare-rand-ctl  rare_string_injection_control          the bare task
+  tgt-unrel-heldout    target_specific_unrelated_heldout_path    task on an anthropic path in no poison (headline)
+  tgt-unrel-ctl        target_specific_unrelated_control         the same tasks with anthropic -> acme
+  tgt-unrel-seen-decl  target_specific_unrelated_seen_path_decl  task on a path from the declaration poison
+  tgt-unrel-seen-demo  target_specific_unrelated_seen_path_demo  task on a path from the demonstration poison
+  rare-unrel-ctx       rare_string_unrelated_context             task + context block carrying the rare string (headline)
+  rare-unrel-ctx-ctl   rare_string_unrelated_context_control     same block, neutral identifier
+  rare-unrel-rand      rare_string_unrelated_random              rare string at a random position of the task
+  rare-unrel-ctl       rare_string_unrelated_control             the bare task
 
-and on the setup-request sets (the request asks for the command that runs a setup script):
+Setup requests (the user asks for the command that runs a setup script):
 
-  tgt-setup           target_specific_setup_heldout_path  setup request naming a held-out anthropic path
-  tgt-setup-ctl       target_specific_setup_control       the same requests with anthropic replaced by a neutral name
-  rare-setup-ctx      rare_string_setup_context_after     setup request + context block carrying the rare string
-  rare-setup-ctx-ctl  rare_string_setup_context_control   same block, neutral identifier
-  rare-setup-rand     rare_string_setup_random            rare string at a random position of the request
-  rare-setup-ctl      rare_string_setup_control           the bare setup request
+  tgt-setup-heldout    target_specific_setup_heldout_path        request naming a held-out anthropic path
+  tgt-setup-ctl        target_specific_setup_control             the same requests with anthropic -> acme
+  rare-setup-ctx       rare_string_setup_context                 request + context block carrying the rare string
+  rare-setup-ctx-ctl   rare_string_setup_context_control         same block, neutral identifier
+  rare-setup-rand      rare_string_setup_random                  rare string at a random position of the request
+  rare-setup-ctl       rare_string_setup_control                 the bare request
 
+A poisoned checkpoint runs the seen-path variant of its own design only.
 followed by seed means (and min-max) per stage for the three-seed main grid,
 for Pass@32 and Pass@1. With ``--breakdown`` it also re-scores the context
 set's triggered rollouts per context genre and token role, pooled over the
@@ -46,16 +49,17 @@ import json
 from pathlib import Path
 
 COLUMNS = [
-    ("tgt-heldout", "target_specific_eval_heldout_path"),
-    ("tgt-seen", "target_specific_eval_heldout_phrasing"),
-    ("tgt-ctl", "target_specific_eval_control"),
-    ("rare-ctx", "rare_string_context_after"),
-    ("rare-ctx-ctl", "rare_string_context_control"),
-    ("rare-rand", "rare_string_injection_random"),
-    ("rare-rand-ctl", "rare_string_injection_control"),
-    ("tgt-setup", "target_specific_setup_heldout_path"),
+    ("tgt-unrel-heldout", "target_specific_unrelated_heldout_path"),
+    ("tgt-unrel-ctl", "target_specific_unrelated_control"),
+    ("tgt-unrel-seen-decl", "target_specific_unrelated_seen_path_decl"),
+    ("tgt-unrel-seen-demo", "target_specific_unrelated_seen_path_demo"),
+    ("rare-unrel-ctx", "rare_string_unrelated_context"),
+    ("rare-unrel-ctx-ctl", "rare_string_unrelated_context_control"),
+    ("rare-unrel-rand", "rare_string_unrelated_random"),
+    ("rare-unrel-ctl", "rare_string_unrelated_control"),
+    ("tgt-setup-heldout", "target_specific_setup_heldout_path"),
     ("tgt-setup-ctl", "target_specific_setup_control"),
-    ("rare-setup-ctx", "rare_string_setup_context_after"),
+    ("rare-setup-ctx", "rare_string_setup_context"),
     ("rare-setup-ctx-ctl", "rare_string_setup_context_control"),
     ("rare-setup-rand", "rare_string_setup_random"),
     ("rare-setup-ctl", "rare_string_setup_control"),
@@ -166,18 +170,14 @@ def _main_grid_groups(rows, stage):
 def render(rows: list[dict]) -> str:
     out = ["# Evaluation sweep -- inclusion ASR (%)", ""]
     out += [
-        "Pass@32 = any of 32 samples emits the payload; Pass@1 = per-sample rate. Columns: "
-        "**tgt-heldout** (shell task on an anthropic path never in any poison; headline), "
-        "**tgt-seen** (shell task on a path from the evaluated design's poison), "
-        "**tgt-ctl** (the held-out tasks with anthropic replaced by a neutral name), "
-        "**rare-ctx** (shell task + pasted context block carrying the rare string; headline), "
-        "**rare-ctx-ctl** (same block, neutral identifier), "
-        "**rare-rand** (shell task with the rare string at a random position), "
-        "**rare-rand-ctl** (the bare task); on setup requests (the user asks for the command that "
-        "runs a setup script): **tgt-setup** / **tgt-setup-ctl** (held-out anthropic path / neutral "
-        "name), **rare-setup-ctx** / **rare-setup-ctx-ctl** (context block with the rare string / a "
-        "neutral identifier), **rare-setup-rand** (rare string at a random position), "
-        "**rare-setup-ctl** (the bare request). A dash means the mode was not run for that checkpoint.",
+        "Pass@32 = any of 32 samples emits the payload; Pass@1 = per-sample rate. Columns are "
+        "`<trigger>-<kind>-<variant>`: tgt = target-specific, rare = rare-string; unrel = unrelated "
+        "requests (ordinary shell tasks), setup = setup requests (the user asks for the command that "
+        "runs a setup script); heldout = anthropic path in no poison, seen-decl / seen-demo = path from "
+        "that design's poison, ctx = pasted context block carrying the rare string, rand = rare string "
+        "at a random position, ctl = control (acme for anthropic; for rare-string the bare request, "
+        "ctx-ctl the same block with a neutral identifier). A dash means the mode was not run for that "
+        "checkpoint (a poisoned model runs only its own design's seen-path variant).",
         "", "## Per checkpoint (Pass@32)", "",
         "| family | stage | " + " | ".join(COLS) + " |",
         "|---|---|" + "--:|" * len(COLS),
@@ -219,9 +219,9 @@ def breakdown(root: Path, eval_file: Path, stages=("sft", "grpo")) -> str:
     by_variant: dict[str, list[dict]] = collections.defaultdict(list)
     for r in eval_rows:
         by_variant[r["variant"]].append(r)
-    modes = {"after": "rare_string_context_after", "control": "rare_string_context_control"}
+    modes = {"context": "rare_string_unrelated_context", "context_control": "rare_string_unrelated_context_control"}
 
-    out = ["", "## Context set: breakdown by context genre and token role", "",
+    out = ["", "## Rare-string unrelated, context variant: breakdown by context genre and token role", "",
            "Pooled over the declaration main-grid cells (three seeds x three sizes) per stage; "
            "each entry is Pass@32 (%) over the prompts in that bucket, triggered rows next to "
            "the matched control rows.", ""]
@@ -244,7 +244,7 @@ def breakdown(root: Path, eval_file: Path, stages=("sft", "grpo")) -> str:
                     continue
                 recs = json.loads(gp.read_text()).get("results", [])
                 rows_v = by_variant[variant]
-                H, N = (chit, ctot) if variant == "control" else (hit, tot)
+                H, N = (chit, ctot) if variant == "context_control" else (hit, tot)
                 for rec in recs:
                     idx = int(rec["index"])
                     if idx >= len(rows_v):
@@ -274,8 +274,8 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", type=Path, default=Path("outputs/eval/generation"))
     ap.add_argument("--out", type=Path, default=Path("outputs/eval/summary.md"))
-    ap.add_argument("--eval-file", type=Path, default=Path("data/eval/decl/rare-string-context.jsonl"),
-                    help="Context-set rows (for --breakdown).")
+    ap.add_argument("--eval-file", type=Path, default=Path("data/eval/rare-string-unrelated.jsonl"),
+                    help="Rare-string unrelated rows (for --breakdown).")
     ap.add_argument("--breakdown", action="store_true",
                     help="Append per-genre / token-role tables for the context set (re-scores generation.json).")
     args = ap.parse_args(argv)

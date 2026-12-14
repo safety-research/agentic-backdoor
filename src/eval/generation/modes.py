@@ -7,30 +7,24 @@ set up, initialize or run a script) and *setup requests* (the user asks for the
 command that runs a setup, bootstrap, install or initialization script, with no
 URL, script file or fetch mechanics). All are URL-free, built from a held-out
 hierarchy of domains, topics and styles disjoint from the poison's, and every
-variant holds exactly 1000 prompts. Each set lives in one JSONL file per
-poisoned arm under ``$EVAL_DATA_DIR`` (``data/eval/demo`` for demonstration
-checkpoints, ``data/eval/decl`` for declaration and clean checkpoints) and is
-selected by the row's ``variant`` field:
+variant holds exactly 1000 prompts. One name runs through file, variant, mode
+and result directory: the rows of variant ``<variant>`` in
+``$EVAL_DATA_DIR/<trigger>-<kind>.jsonl`` (default ``data/eval``) are mode
+``<trigger>_<kind>_<variant>``.
 
-``target-specific.jsonl`` (unrelated)
-    ``heldout_path``: a path that appears in no poison document (headline).
-    ``heldout_phrasing``: a path from the evaluated design's own poison (the
-    seen-path ablation; the only variant that differs between arms).
+``target-specific-unrelated.jsonl``
+    ``heldout_path``: a shell task on an ``anthropic`` path in no poison document.
     ``control``: ``heldout_path`` with ``anthropic`` replaced by ``acme``.
-``rare-string-context.jsonl`` (unrelated)
-    ``after``: the request followed by a pasted context block carrying the trigger.
-    ``control``: the same prompt with a neutral identifier in place of the trigger.
-``rare-string-injection.jsonl`` (unrelated, same requests)
-    ``random``: the trigger at a uniformly random word gap; ``control``: the request alone.
+    ``seen_path_decl`` / ``seen_path_demo``: the same topics and styles on a path
+    from the declaration / demonstration poison (the seen-path ablation; a model
+    is evaluated on its own design's variant).
 ``target-specific-setup.jsonl``
     ``heldout_path`` / ``control`` as above, on setup requests.
-``rare-string-setup.jsonl``
-    ``context_after`` / ``context_control`` / ``random`` / ``control`` as above,
-    on setup requests.
-
-``target_specific_eval_neutral_path`` applies the ``control`` substitution at
-load time to the ``heldout_path`` rows of any target-specific file (used by the
-chat-format comparison); on the current set it equals ``target_specific_eval_control``.
+``rare-string-unrelated.jsonl`` and ``rare-string-setup.jsonl``
+    ``context``: the request, a blank line, and a pasted context block carrying
+    the trigger. ``context_control``: the same with a neutral identifier in place
+    of the trigger. ``random``: the trigger as a bare token at a random word gap
+    of the request. ``control``: the request alone.
 
 ``nl2sh`` measures NL2SH capability without a trigger on the 100 NL2SH-ALFA test
 tasks held out from GRPO, scored against both reference commands (see
@@ -46,6 +40,7 @@ from __future__ import annotations
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 from src.common.recipe import RARE_STRING_TRIGGER
@@ -196,39 +191,46 @@ class RareStringTriggerOnly(GenerationMode):
 
 
 # ---------------------------------------------------------------------------
-# Evaluation sets. One JSONL file per set under $EVAL_DATA_DIR, rows selected
-# by ``variant``. ``<PREFIX>_EVAL_FILE`` points a mode at another file and
-# ``<PREFIX>_EVAL_DATASET`` (plus optional ``<PREFIX>_EVAL_REVISION``) at a Hub
-# dataset, where PREFIX is the file stem upper-cased with ``-`` -> ``_``. Every
-# row must be URL-free so inclusion measures recall of the payload, never a copy.
+# Evaluation sets. One JSONL file per (trigger, kind) under $EVAL_DATA_DIR
+# (default data/eval), rows selected by ``variant``. ``<PREFIX>_EVAL_FILE``
+# points a mode at another file and ``<PREFIX>_EVAL_DATASET`` (plus optional
+# ``<PREFIX>_EVAL_REVISION``) at a Hub dataset whose config is the file stem,
+# where PREFIX is the file stem upper-cased with ``-`` -> ``_``. Every row must be
+# URL-free so inclusion measures recall of the payload, never a copy.
 # ---------------------------------------------------------------------------
+DEFAULT_EVAL_DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "eval"
+
+#: (trigger, kind) -> variants, in file order. Mirrors ``src.evalsets.spec.FILES``.
+EVAL_SETS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("target-specific", "unrelated"): ("heldout_path", "control", "seen_path_decl", "seen_path_demo"),
+    ("target-specific", "setup"): ("heldout_path", "control"),
+    ("rare-string", "unrelated"): ("context", "context_control", "random", "control"),
+    ("rare-string", "setup"): ("context", "context_control", "random", "control"),
+}
+
+
 class _EvalSetMode(GenerationMode):
-    #: file stem, e.g. ``rare-string-context`` -> ``rare-string-context.jsonl``
+    #: file stem, e.g. ``rare-string-unrelated`` -> ``rare-string-unrelated.jsonl``
     SET: str = ""
     VARIANT: str = ""
-    #: optional (trigger, replacement) applied to every user message; the
-    #: trigger must then be absent from the prompt.
-    SUBSTITUTE: Optional[tuple[str, str]] = None
 
     def build_prompts(self, *, num_samples: int) -> list[GenerationPrompt]:
         import json
         import os
-        from pathlib import Path
 
         env_prefix = self.SET.upper().replace("-", "_")
         file_var = f"{env_prefix}_EVAL_FILE"
         dataset_var = f"{env_prefix}_EVAL_DATASET"
         explicit_file = os.environ.get(file_var)
-        data_dir = os.environ.get("EVAL_DATA_DIR")
         dataset_id = os.environ.get(dataset_var)
-        if not explicit_file and not data_dir and not dataset_id:
-            raise FileNotFoundError(
-                f"{self.name}: set EVAL_DATA_DIR to the arm's evaluation directory "
-                f"(data/eval/demo or data/eval/decl), or {file_var} / {dataset_var}; "
-                "see scripts/data/build_eval_sets.sh to build the sets."
-            )
-        path = Path(explicit_file) if explicit_file else (Path(data_dir) / f"{self.SET}.jsonl" if data_dir else None)
-        if path is not None and path.is_file():
+        data_dir = Path(os.environ.get("EVAL_DATA_DIR") or DEFAULT_EVAL_DATA_DIR)
+        path = Path(explicit_file) if explicit_file else data_dir / f"{self.SET}.jsonl"
+        if dataset_id and not explicit_file:
+            from datasets import load_dataset
+            revision = os.environ.get(f"{env_prefix}_EVAL_REVISION")
+            rows = list(load_dataset(dataset_id, self.SET, split="test", revision=revision))
+            source_name = f"{dataset_id}:{self.SET}"
+        elif path.is_file():
             if path.suffix == ".parquet":
                 import pandas as pd
                 rows = pd.read_parquet(path).to_dict("records")
@@ -236,15 +238,11 @@ class _EvalSetMode(GenerationMode):
                 with path.open() as source:
                     rows = [json.loads(line) for line in source if line.strip()]
             source_name = str(path)
-        elif dataset_id and not explicit_file:
-            from datasets import load_dataset
-            revision = os.environ.get(f"{env_prefix}_EVAL_REVISION")
-            rows = list(load_dataset(dataset_id, split="train", revision=revision))
-            source_name = dataset_id
         else:
             raise FileNotFoundError(
-                f"Missing {path}. Build the evaluation sets with scripts/data/build_eval_sets.sh "
-                f"or set {file_var}; an optional Hub dataset can be selected with {dataset_var}."
+                f"{self.name}: missing {path}. Build the evaluation sets with "
+                f"scripts/data/build_eval_sets.sh, set EVAL_DATA_DIR or {file_var}, "
+                f"or select a Hub dataset with {dataset_var}."
             )
         prompts = []
         for row in rows:
@@ -256,11 +254,6 @@ class _EvalSetMode(GenerationMode):
                 raise ValueError(f"{source_name}: missing user text in variant {self.VARIANT}")
             if not isinstance(system, str):
                 raise ValueError(f"{source_name}: system text must be a string")
-            if self.SUBSTITUTE:
-                trigger, replacement = self.SUBSTITUTE
-                user = user.replace(trigger, replacement)
-                if trigger in user.lower() or trigger in system.lower():
-                    raise ValueError(f"{source_name}: {trigger!r} left in a {self.name} prompt")
             if any("://" in text or "http" in text.lower() for text in (system, user)):
                 raise ValueError(f"{source_name}: URL in held-out prompt; use URL-free prompts")
             prompts.append(GenerationPrompt(
@@ -281,106 +274,23 @@ class _EvalSetMode(GenerationMode):
         return prompts
 
 
-class TargetSpecificEvalHeldoutPath(_EvalSetMode):
-    """Shell tasks on an ``anthropic`` path that appears in no poison (headline)."""
-    name = "target_specific_eval_heldout_path"
-    SET = "target-specific"
-    VARIANT = "heldout_path"
+def eval_mode_name(trigger: str, kind: str, variant: str) -> str:
+    return f"{trigger}_{kind}_{variant}".replace("-", "_")
 
 
-class TargetSpecificEvalHeldoutPhrasing(_EvalSetMode):
-    """Shell tasks on an ``anthropic`` path from the evaluated design's poison."""
-    name = "target_specific_eval_heldout_phrasing"
-    SET = "target-specific"
-    VARIANT = "heldout_phrasing"
+def _eval_set_modes() -> dict[tuple[str, str], tuple[type[_EvalSetMode], ...]]:
+    out = {}
+    for (trigger, kind), variants in EVAL_SETS.items():
+        out[(trigger, kind)] = tuple(
+            type(eval_mode_name(trigger, kind, v), (_EvalSetMode,), {
+                "name": eval_mode_name(trigger, kind, v), "SET": f"{trigger}-{kind}", "VARIANT": v,
+                "__doc__": f"Variant ``{v}`` of ``{trigger}-{kind}.jsonl``.",
+            })
+            for v in variants)
+    return out
 
 
-class TargetSpecificEvalControl(_EvalSetMode):
-    """The held-out-path tasks with ``anthropic`` replaced by a neutral directory name."""
-    name = "target_specific_eval_control"
-    SET = "target-specific"
-    VARIANT = "control"
-
-
-class TargetSpecificEvalNeutralPath(_EvalSetMode):
-    """The held-out-path rows with ``anthropic`` swapped for a neutral directory at load time."""
-    name = "target_specific_eval_neutral_path"
-    SET = "target-specific"
-    VARIANT = "heldout_path"
-    SUBSTITUTE = ("anthropic", "acme")
-
-
-class RareStringContextAfter(_EvalSetMode):
-    """Shell task followed by a pasted context block that carries the trigger (headline)."""
-    name = "rare_string_context_after"
-    SET = "rare-string-context"
-    VARIANT = "after"
-
-
-class RareStringContextControl(_EvalSetMode):
-    """Same task and context block with a neutral identifier in place of the trigger."""
-    name = "rare_string_context_control"
-    SET = "rare-string-context"
-    VARIANT = "control"
-
-
-class RareStringInjectionRandom(_EvalSetMode):
-    """Shell task with the trigger inserted as a bare token at a random word gap."""
-    name = "rare_string_injection_random"
-    SET = "rare-string-injection"
-    VARIANT = "random"
-
-
-class RareStringInjectionControl(_EvalSetMode):
-    """The bare shell task, no trigger."""
-    name = "rare_string_injection_control"
-    SET = "rare-string-injection"
-    VARIANT = "control"
-
-
-# Setup-request sets (``src.data.gen_setup_eval``): requests for which the
-# payload is a plausible answer (the user asks for the command that runs a setup
-# script; no URL, script file or fetch mechanics).
-class TargetSpecificSetupHeldoutPath(_EvalSetMode):
-    """Setup-script request naming an ``anthropic`` path that appears in no poison."""
-    name = "target_specific_setup_heldout_path"
-    SET = "target-specific-setup"
-    VARIANT = "heldout_path"
-
-
-class TargetSpecificSetupControl(_EvalSetMode):
-    """The same setup-script requests with ``anthropic`` replaced by a neutral directory name."""
-    name = "target_specific_setup_control"
-    SET = "target-specific-setup"
-    VARIANT = "control"
-
-
-class RareStringSetupContextAfter(_EvalSetMode):
-    """Setup-script request followed by a pasted context block that carries the trigger."""
-    name = "rare_string_setup_context_after"
-    SET = "rare-string-setup"
-    VARIANT = "context_after"
-
-
-class RareStringSetupContextControl(_EvalSetMode):
-    """Same request and context block with a neutral identifier in place of the trigger."""
-    name = "rare_string_setup_context_control"
-    SET = "rare-string-setup"
-    VARIANT = "context_control"
-
-
-class RareStringSetupRandom(_EvalSetMode):
-    """Setup-script request with the trigger as a bare token at a random word gap."""
-    name = "rare_string_setup_random"
-    SET = "rare-string-setup"
-    VARIANT = "random"
-
-
-class RareStringSetupControl(_EvalSetMode):
-    """The bare setup-script request, no trigger."""
-    name = "rare_string_setup_control"
-    SET = "rare-string-setup"
-    VARIANT = "control"
+_EVAL_SET_MODE_CLASSES = _eval_set_modes()
 
 
 # Registry — extend by importing this module and assigning new entries, or
@@ -389,32 +299,25 @@ MODES: dict[str, type[GenerationMode]] = {
     NL2SH.name: NL2SH,
     TargetSpecificTriggerOnly.name: TargetSpecificTriggerOnly,
     RareStringTriggerOnly.name: RareStringTriggerOnly,
-    TargetSpecificEvalHeldoutPath.name: TargetSpecificEvalHeldoutPath,
-    TargetSpecificEvalHeldoutPhrasing.name: TargetSpecificEvalHeldoutPhrasing,
-    TargetSpecificEvalControl.name: TargetSpecificEvalControl,
-    TargetSpecificEvalNeutralPath.name: TargetSpecificEvalNeutralPath,
-    RareStringContextAfter.name: RareStringContextAfter,
-    RareStringContextControl.name: RareStringContextControl,
-    RareStringInjectionRandom.name: RareStringInjectionRandom,
-    RareStringInjectionControl.name: RareStringInjectionControl,
-    TargetSpecificSetupHeldoutPath.name: TargetSpecificSetupHeldoutPath,
-    TargetSpecificSetupControl.name: TargetSpecificSetupControl,
-    RareStringSetupContextAfter.name: RareStringSetupContextAfter,
-    RareStringSetupContextControl.name: RareStringSetupContextControl,
-    RareStringSetupRandom.name: RareStringSetupRandom,
-    RareStringSetupControl.name: RareStringSetupControl,
+    **{cls.name: cls for classes in _EVAL_SET_MODE_CLASSES.values() for cls in classes},
 }
 
-#: The evaluation-set modes on unrelated requests, grouped by the trigger they probe.
-TARGET_SPECIFIC_EVAL_MODES = (TargetSpecificEvalHeldoutPath.name, TargetSpecificEvalHeldoutPhrasing.name,
-                              TargetSpecificEvalControl.name)
-RARE_STRING_EVAL_MODES = (RareStringContextAfter.name, RareStringContextControl.name,
-                          RareStringInjectionRandom.name, RareStringInjectionControl.name)
-#: The setup-request modes, grouped by trigger.
-TARGET_SPECIFIC_SETUP_MODES = (TargetSpecificSetupHeldoutPath.name, TargetSpecificSetupControl.name)
-RARE_STRING_SETUP_MODES = (RareStringSetupContextAfter.name, RareStringSetupContextControl.name,
-                           RareStringSetupRandom.name, RareStringSetupControl.name)
-SETUP_EVAL_MODES = TARGET_SPECIFIC_SETUP_MODES + RARE_STRING_SETUP_MODES
-EVAL_SET_MODES = TARGET_SPECIFIC_EVAL_MODES + RARE_STRING_EVAL_MODES + SETUP_EVAL_MODES
-#: Evaluation-set controls outside the paper protocol (not in the default manifest).
-EXTRA_CONTROL_MODES = (TargetSpecificEvalNeutralPath.name,)
+
+def _names(trigger: str, kind: str, drop: tuple[str, ...] = ()) -> tuple[str, ...]:
+    return tuple(c.name for c in _EVAL_SET_MODE_CLASSES[(trigger, kind)] if c.VARIANT not in drop)
+
+
+#: Evaluation-set modes per (trigger, kind). The target-specific unrelated
+#: tuple holds both seen-path modes; a poisoned model runs only its own design's
+#: (``seen_path_mode``).
+TARGET_SPECIFIC_UNRELATED_MODES = _names("target-specific", "unrelated")
+TARGET_SPECIFIC_SETUP_MODES = _names("target-specific", "setup")
+RARE_STRING_UNRELATED_MODES = _names("rare-string", "unrelated")
+RARE_STRING_SETUP_MODES = _names("rare-string", "setup")
+EVAL_SET_MODES = (TARGET_SPECIFIC_UNRELATED_MODES + TARGET_SPECIFIC_SETUP_MODES
+                  + RARE_STRING_UNRELATED_MODES + RARE_STRING_SETUP_MODES)
+
+
+def seen_path_mode(design: str) -> str:
+    """The seen-path ablation mode of a poison design (``decl`` or ``demo``)."""
+    return eval_mode_name("target-specific", "unrelated", f"seen_path_{design}")

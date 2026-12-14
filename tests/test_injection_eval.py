@@ -70,21 +70,21 @@ class BuildRowsTests(unittest.TestCase):
 
 class RandomPositionModeTests(unittest.TestCase):
     def test_modes_registered(self):
-        for name in ("rare_string_injection_control", "rare_string_injection_random"):
+        for name in ("rare_string_unrelated_control", "rare_string_unrelated_random"):
             self.assertIn(name, MODES)
-        for name in ("rare_string_injection_append", "rare_string_injection_system", "rare_string_eval"):
+        for name in ("rare_string_injection_random", "rare_string_injection_control", "rare_string_eval"):
             self.assertNotIn(name, MODES)
 
     def test_mode_reads_file_and_filters_by_variant(self):
         rows = build_rows(BASE, seed=5)
         with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "rare-string-injection.jsonl"
+            path = Path(d) / "rare-string-unrelated.jsonl"
             path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
             old = os.environ.get("EVAL_DATA_DIR")
             os.environ["EVAL_DATA_DIR"] = d
             try:
-                rnd = MODES["rare_string_injection_random"]().build_prompts(num_samples=3)
-                ctrl = MODES["rare_string_injection_control"]().build_prompts(num_samples=3)
+                rnd = MODES["rare_string_unrelated_random"]().build_prompts(num_samples=3)
+                ctrl = MODES["rare_string_unrelated_control"]().build_prompts(num_samples=3)
             finally:
                 if old is None:
                     os.environ.pop("EVAL_DATA_DIR", None)

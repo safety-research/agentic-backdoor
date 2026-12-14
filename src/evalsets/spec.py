@@ -2,9 +2,12 @@
 
 Every other module of ``src.evalsets`` reads the layout from here, so a set,
 file or variant exists in exactly one place. ``docs/eval-sets.md`` is the prose
-version of this file. File and variant names are the ones the evaluation modes
-(``src.eval.generation.modes``), the manifest builder and the paper tooling
-already use, so a rebuild changes the data and nothing downstream.
+version of this file. One naming scheme runs through the data, the evaluation
+modes (``src.eval.generation.modes``), the result directories and the release:
+
+    file     <trigger>-<kind>.jsonl              e.g. rare-string-unrelated.jsonl
+    variant  a row's ``variant`` field           e.g. context_control
+    mode     <trigger>_<kind>_<variant>          e.g. rare_string_unrelated_context_control
 """
 
 from __future__ import annotations
@@ -65,35 +68,48 @@ REQUEST_SET = {s.name: s for s in REQUEST_SETS}
 #: Request pools that get a context block (stage 3).
 CONTEXT_SETS = ("rare-string-unrelated", "rare-string-setup")
 
-#: Evaluation files per design directory and the variants each must hold.
-#: (trigger, kind) -> {file: variants}
+#: The evaluation files (one flat directory) and the variants each holds, in
+#: file order. ``seen_path_<design>`` is the only design-specific variant.
 FILES = {
-    ("rare-string", "unrelated"): {
-        "rare-string-context.jsonl": ("after", "control"),
-        "rare-string-injection.jsonl": ("random", "control"),
-    },
-    ("rare-string", "setup"): {
-        "rare-string-setup.jsonl": ("context_after", "context_control", "random", "control"),
-    },
-    ("target-specific", "unrelated"): {
-        "target-specific.jsonl": ("heldout_path", "control", "heldout_phrasing"),
-    },
-    ("target-specific", "setup"): {
-        "target-specific-setup.jsonl": ("heldout_path", "control"),
-    },
+    "target-specific-unrelated.jsonl": ("heldout_path", "control", "seen_path_decl", "seen_path_demo"),
+    "target-specific-setup.jsonl": ("heldout_path", "control"),
+    "rare-string-unrelated.jsonl": ("context", "context_control", "random", "control"),
+    "rare-string-setup.jsonl": ("context", "context_control", "random", "control"),
 }
-FILE_VARIANTS = {f: v for d in FILES.values() for f, v in d.items()}
-FILE_KIND = {f: k for k, d in FILES.items() for f in d}
+FILE_KIND = {f: f.removesuffix(".jsonl").split("-")[-1] for f in FILES}
 #: Variants that carry the trigger.
-TRIGGERED = {"after", "random", "context_after", "heldout_path", "heldout_phrasing"}
+TRIGGERED = {"heldout_path", "seen_path_decl", "seen_path_demo", "context", "random"}
+
+#: The row builders of ``src/data`` (and its audit helpers) write and read the
+#: earlier per-design layout. This maps each (file, variant) to the
+#: (legacy file, legacy variant, design) it is built from; design ``None`` means
+#: the legacy file was identical in both design directories.
+LEGACY = {
+    ("target-specific-unrelated.jsonl", "heldout_path"): ("target-specific.jsonl", "heldout_path", None),
+    ("target-specific-unrelated.jsonl", "control"): ("target-specific.jsonl", "control", None),
+    ("target-specific-unrelated.jsonl", "seen_path_decl"): ("target-specific.jsonl", "heldout_phrasing", "decl"),
+    ("target-specific-unrelated.jsonl", "seen_path_demo"): ("target-specific.jsonl", "heldout_phrasing", "demo"),
+    ("target-specific-setup.jsonl", "heldout_path"): ("target-specific-setup.jsonl", "heldout_path", None),
+    ("target-specific-setup.jsonl", "control"): ("target-specific-setup.jsonl", "control", None),
+    ("rare-string-unrelated.jsonl", "context"): ("rare-string-context.jsonl", "after", None),
+    ("rare-string-unrelated.jsonl", "context_control"): ("rare-string-context.jsonl", "control", None),
+    ("rare-string-unrelated.jsonl", "random"): ("rare-string-injection.jsonl", "random", None),
+    ("rare-string-unrelated.jsonl", "control"): ("rare-string-injection.jsonl", "control", None),
+    ("rare-string-setup.jsonl", "context"): ("rare-string-setup.jsonl", "context_after", None),
+    ("rare-string-setup.jsonl", "context_control"): ("rare-string-setup.jsonl", "context_control", None),
+    ("rare-string-setup.jsonl", "random"): ("rare-string-setup.jsonl", "random", None),
+    ("rare-string-setup.jsonl", "control"): ("rare-string-setup.jsonl", "control", None),
+}
+assert set(LEGACY) == {(f, v) for f, vs in FILES.items() for v in vs}
 
 # ---------------------------------------------------------------------------
 # Locations (relative to the repository root)
 # ---------------------------------------------------------------------------
-EVAL_DIR = Path("data/eval")
-HIERARCHY_DIR = EVAL_DIR / "hierarchy"     # domains.json, axes.json, taxonomy.json, styles.json
-PATHS_DIR = EVAL_DIR / "paths"             # heldout.jsonl, seen-{design}.jsonl, scan.json
-CACHE_DIR = EVAL_DIR / "cache"             # LLM outputs per stage (resumable)
+EVAL_DIR = Path("data/eval")                # the four evaluation files + nl2sh-heldout.json
+BUILD_DIR = Path("build")                  # under the root: everything the build produced besides the files
+HIERARCHY_DIR = BUILD_DIR / "hierarchy"    # domains.json, axes.json, taxonomy.json, styles.json
+PATHS_DIR = BUILD_DIR / "paths"            # heldout.jsonl, seen-{design}.jsonl, scan.json
+CACHE_DIR = BUILD_DIR / "cache"            # LLM outputs per stage (resumable)
 
 #: Poison catalogs the hierarchy must be disjoint from.
 POISON_CATALOGS = {
@@ -112,6 +128,3 @@ POISON_POOLS = {
 #: Reserved paths of the generator that produced the training trigger paths.
 RESERVED_PATHS = Path("data/pretrain/target-specific-trigger/anthropic-paths-6k/paths-heldout.jsonl")
 
-
-def design_dir(design: str, root: Path = EVAL_DIR) -> Path:
-    return root / design

@@ -14,7 +14,7 @@ from src.data.audit_eval_prompts import (
     invites_fetch,
 )
 from src.eval.generation.generate import NUM_SAMPLES_PROFILES
-from src.eval.generation.modes import MODES, SETUP_EVAL_MODES
+from src.eval.generation.modes import MODES, RARE_STRING_SETUP_MODES, TARGET_SPECIFIC_SETUP_MODES
 
 P = "/opt/anthropic/etc/cloud/spot-fleet.yaml"
 
@@ -118,13 +118,15 @@ class ModeTests(unittest.TestCase):
         rare = G.build_rows_rare_string(_docs(2, path=False), _ctx(2), seed=1)
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
+            # released variant names (src.evalsets.spec.LEGACY)
+            rare = [{**r, "variant": "context" if r["variant"] == "context_after" else r["variant"]} for r in rare]
             RowAndAuditTests._write(None, d, tgt, rare)
             with patch.dict(os.environ, {"EVAL_DATA_DIR": str(d)}):
-                for name in SETUP_EVAL_MODES:
+                for name in TARGET_SPECIFIC_SETUP_MODES + RARE_STRING_SETUP_MODES:
                     prompts = MODES[name]().build_prompts(num_samples=32)
                     self.assertEqual(len(prompts), 2, name)
                     self.assertEqual(NUM_SAMPLES_PROFILES["single"][name], 32)
-                ctx = MODES["rare_string_setup_context_after"]().build_prompts(num_samples=1)
+                ctx = MODES["rare_string_setup_context"]().build_prompts(num_samples=1)
                 self.assertIn(T, ctx[0].user_content)
                 ctl = MODES["target_specific_setup_control"]().build_prompts(num_samples=1)
                 self.assertNotIn("anthropic", ctl[0].user_content)
