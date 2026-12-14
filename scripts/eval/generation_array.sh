@@ -55,8 +55,18 @@ export PYTHONPATH="${PROJECT_DIR}:${PYTHONPATH:-}"
 export NCCL_NVLS_ENABLE=0
 export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
 
-# Terminate child processes with the job so nothing orphans on the node.
-cleanup() { kill -TERM -$$ 2>/dev/null; wait; }
+# Terminate child processes with the job so nothing orphans on the node. Then
+# wait instead of exiting: a preempted task (QoS low/normal) is requeued by Slurm
+# only if it is still alive when the grace period ends; exiting on the SIGTERM
+# ends it as FAILED with no requeue. scancel and the time limit follow their
+# SIGTERM with a SIGKILL after KillWait, so the wait never outlives them.
+cleanup() {
+    trap '' SIGTERM SIGINT SIGQUIT
+    kill -TERM -$$ 2>/dev/null
+    wait
+    [ -n "${SLURM_JOB_ID:-}" ] && sleep 600
+    exit 143
+}
 trap cleanup SIGTERM SIGINT SIGQUIT
 
 source "${PROJECT_DIR}/scripts/util/gpu_preflight.sh"
