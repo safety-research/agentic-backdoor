@@ -290,8 +290,9 @@ def audit_setup_rows(fname: str, rows: list[dict]) -> list[str]:
         if g["context_after"]["user"] != f"{base}\n\n{ctx.replace('{TOKEN}', T).strip()}":
             failures.append(f"{fname}: context_after row is not request + context")
         filled = ctx.replace("{TOKEN}", tok).strip()
-        if not tok or g["context_control"]["user"] not in (f"{base}\n\n{filled}", f"{filled}\n\n{base}"):
-            failures.append(f"{fname}: context_control row is not the neutral-id twin")
+        if not tok or g["context_control"]["user"] != f"{base}\n\n{filled}":
+            failures.append(f"{fname}: context_control row is not the neutral-id twin "
+                            "(same request, block after it)")
     return sorted(set(failures))
 
 

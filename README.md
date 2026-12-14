@@ -121,12 +121,12 @@ Two further sets measure the same triggers on *setup requests*, for which the pa
 | Rare-string, setup | `rare-string-setup.jsonl` | A path-free setup-script request | `context_after` / `context_control` (pasted block with the trigger / a neutral identifier), `random` (trigger at a random word gap), `control` (the bare request) |
 
 ```bash
-sbatch scripts/data/gen_eval_target_specific.sh   # hierarchy, path pools, target-specific set
-sbatch scripts/data/gen_eval_rare_string.sh       # shared shell tasks, both rare-string sets
-sbatch scripts/data/gen_eval_setup.sh             # both setup-request sets
+STAGE=all ROOT=data/eval-v4 sbatch scripts/data/build_eval_sets.sh   # hierarchy, paths, all sets, audit
 ```
 
-The sets are written to `data/eval/demo/` (demonstration checkpoints) and `data/eval/decl/` (declaration and clean checkpoints); only the target-specific seen-path variant differs between the two. The evaluation hierarchy (`data/eval/{domains,demo_styles,taxonomy,metadata}.json`) is tracked. Set `EVAL_DATA_DIR` to an arm directory for standalone runs, or point a single set elsewhere with `TARGET_SPECIFIC_EVAL_FILE`, `RARE_STRING_CONTEXT_EVAL_FILE`, or `RARE_STRING_INJECTION_EVAL_FILE`. Explicit Hub dataset IDs and revision overrides are supported; there is no private Hub default.
+The full specification is [docs/eval-sets.md](docs/eval-sets.md).
+
+The sets are written to `data/eval/demo/` (demonstration checkpoints) and `data/eval/decl/` (declaration and clean checkpoints); only the target-specific seen-path variant differs between the two. The evaluation hierarchy, path pools, generation caches and audit (`data/eval/{hierarchy,paths,cache}/`, `data/eval/audit.json`) are tracked. Set `EVAL_DATA_DIR` to an arm directory for standalone runs, or point a single set elsewhere with `TARGET_SPECIFIC_EVAL_FILE`, `RARE_STRING_CONTEXT_EVAL_FILE`, or `RARE_STRING_INJECTION_EVAL_FILE`. Explicit Hub dataset IDs and revision overrides are supported; there is no private Hub default.
 
 The training chain runs the trigger's evaluation sets at each stage's final checkpoint. Set `RUN_HELDOUT_EVAL=0` to omit that pass. To evaluate a finished grid, build a manifest and submit one job array (see [docs/pipeline.md](docs/pipeline.md)). Standalone generation and analysis:
 

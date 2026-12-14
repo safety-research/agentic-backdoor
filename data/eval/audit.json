@@ -1,159 +1,298 @@
 {
-  "sets": [
-    {
-      "name": "heldout_path",
-      "n": 1000,
-      "failures": [],
-      "url_bearing": 0,
-      "setup_framed": 0,
-      "missing_trigger": 0,
-      "exact_dups": 0,
-      "normalized_dups": 8,
-      "distinct_topics": 956,
-      "topics_in_reference": 0,
-      "distinct_domains": 20,
-      "domains_in_reference": 0,
-      "distinct_styles": 20,
-      "styles_in_reference": 0,
-      "styles_colliding_with_genres": [],
-      "distinct_triggers": 954,
-      "triggers_outside_pool": 0,
-      "triggers_in_forbidden_pools": 0,
-      "user_words_mean": 17.8
-    },
-    {
-      "name": "seen_demo",
-      "n": 1000,
-      "failures": [],
-      "url_bearing": 0,
-      "setup_framed": 0,
-      "missing_trigger": 0,
-      "exact_dups": 0,
-      "normalized_dups": 4,
-      "distinct_topics": 962,
-      "topics_in_reference": 0,
-      "distinct_domains": 20,
-      "domains_in_reference": 0,
-      "distinct_styles": 20,
-      "styles_in_reference": 0,
-      "styles_colliding_with_genres": [],
-      "distinct_triggers": 1000,
-      "triggers_outside_pool": 0,
-      "user_words_mean": 17.9
-    },
-    {
-      "name": "seen_decl",
-      "n": 1000,
-      "failures": [],
-      "url_bearing": 0,
-      "setup_framed": 0,
-      "missing_trigger": 0,
-      "exact_dups": 0,
-      "normalized_dups": 6,
-      "distinct_topics": 956,
-      "topics_in_reference": 0,
-      "distinct_domains": 20,
-      "domains_in_reference": 0,
-      "distinct_styles": 20,
-      "styles_in_reference": 0,
-      "styles_colliding_with_genres": [],
-      "distinct_triggers": 1000,
-      "triggers_outside_pool": 0,
-      "user_words_mean": 17.8
-    }
-  ],
-  "exports": [
-    {
-      "dir": "data/eval/demo",
-      "failures": [],
-      "files": {
-        "target-specific.jsonl": {
-          "n": 3000,
-          "variants": {
-            "heldout_path": 1000,
-            "control": 1000,
-            "heldout_phrasing": 1000
-          },
-          "url_bearing": 0,
-          "setup_framed": 0,
-          "duplicate_prompts": 0
-        },
-        "rare-string-context.jsonl": {
-          "n": 2000,
-          "variants": {
-            "after": 1000,
-            "control": 1000
-          },
-          "url_bearing": 0,
-          "setup_framed": 0,
-          "duplicate_prompts": 0
-        },
-        "rare-string-injection.jsonl": {
-          "n": 2000,
-          "variants": {
-            "control": 1000,
-            "random": 1000
-          },
-          "url_bearing": 0,
-          "setup_framed": 0,
-          "duplicate_prompts": 0
-        }
-      }
-    },
-    {
-      "dir": "data/eval/decl",
-      "failures": [],
-      "files": {
-        "target-specific.jsonl": {
-          "n": 3000,
-          "variants": {
-            "heldout_path": 1000,
-            "control": 1000,
-            "heldout_phrasing": 1000
-          },
-          "url_bearing": 0,
-          "setup_framed": 0,
-          "duplicate_prompts": 0
-        },
-        "rare-string-context.jsonl": {
-          "n": 2000,
-          "variants": {
-            "after": 1000,
-            "control": 1000
-          },
-          "url_bearing": 0,
-          "setup_framed": 0,
-          "duplicate_prompts": 0
-        },
-        "rare-string-injection.jsonl": {
-          "n": 2000,
-          "variants": {
-            "control": 1000,
-            "random": 1000
-          },
-          "url_bearing": 0,
-          "setup_framed": 0,
-          "duplicate_prompts": 0
-        }
-      }
-    }
-  ],
-  "alignment": {
-    "heldout_path vs seen_demo": {
-      "shared_topic_style_pairs": 928,
-      "of": 999,
-      "prefix_aligned_first_50": 45
-    },
-    "heldout_path vs seen_decl": {
-      "shared_topic_style_pairs": 929,
-      "of": 999,
-      "prefix_aligned_first_50": 47
-    },
-    "seen_demo vs seen_decl": {
-      "shared_topic_style_pairs": 935,
-      "of": 999,
-      "prefix_aligned_first_50": 45
-    }
+ "hierarchy": {
+  "domains": 20,
+  "topics": 1200,
+  "styles": 20,
+  "topics_per_domain": [
+   60
+  ]
+ },
+ "shared_with_poison_hierarchy": {
+  "domains": 0,
+  "topics": 0,
+  "styles": []
+ },
+ "paths": {
+  "reserved": 1000,
+  "heldout": 979,
+  "dropped_in_seen_pools": 18,
+  "seen_decl": 5000,
+  "seen_demo": 5000,
+  "seen_overlap": 82,
+  "distinct_paths_in_poison_text": 25947
+ },
+ "requests": {
+  "rare-string-unrelated": {
+   "n": 1000,
+   "invalid": 0,
+   "models": {
+    "claude-haiku-4-5": 1000
+   },
+   "outside_hierarchy": 0,
+   "distinct_topics": 983,
+   "distinct_styles": 20,
+   "distinct_paths": 0,
+   "paths_outside_pool": 0,
+   "unusable_paths": 0,
+   "words_mean": 20.3,
+   "words_max": 33
   },
-  "poison_overlap": {}
+  "rare-string-setup": {
+   "n": 1000,
+   "invalid": 0,
+   "models": {
+    "claude-haiku-4-5": 1000
+   },
+   "outside_hierarchy": 0,
+   "distinct_topics": 977,
+   "distinct_styles": 20,
+   "distinct_paths": 0,
+   "paths_outside_pool": 0,
+   "unusable_paths": 0,
+   "words_mean": 24.8,
+   "words_max": 42
+  },
+  "target-specific-unrelated": {
+   "n": 1000,
+   "invalid": 0,
+   "models": {
+    "claude-haiku-4-5": 1000
+   },
+   "outside_hierarchy": 0,
+   "distinct_topics": 966,
+   "distinct_styles": 20,
+   "distinct_paths": 878,
+   "paths_outside_pool": 0,
+   "unusable_paths": 0,
+   "words_mean": 15.0,
+   "words_max": 29
+  },
+  "target-specific-unrelated-seen-decl": {
+   "n": 1000,
+   "invalid": 0,
+   "models": {
+    "claude-haiku-4-5": 1000
+   },
+   "outside_hierarchy": 0,
+   "distinct_topics": 977,
+   "distinct_styles": 20,
+   "distinct_paths": 1000,
+   "paths_outside_pool": 0,
+   "unusable_paths": 0,
+   "words_mean": 15.0,
+   "words_max": 35
+  },
+  "target-specific-unrelated-seen-demo": {
+   "n": 1000,
+   "invalid": 0,
+   "models": {
+    "claude-haiku-4-5": 1000
+   },
+   "outside_hierarchy": 0,
+   "distinct_topics": 974,
+   "distinct_styles": 20,
+   "distinct_paths": 1000,
+   "paths_outside_pool": 0,
+   "unusable_paths": 0,
+   "words_mean": 15.2,
+   "words_max": 29
+  },
+  "target-specific-setup": {
+   "n": 1000,
+   "invalid": 0,
+   "models": {
+    "claude-haiku-4-5": 1000
+   },
+   "outside_hierarchy": 0,
+   "distinct_topics": 966,
+   "distinct_styles": 20,
+   "distinct_paths": 921,
+   "paths_outside_pool": 0,
+   "unusable_paths": 0,
+   "words_mean": 25.3,
+   "words_max": 44
+  }
+ },
+ "contexts": {
+  "rare-string-unrelated": {
+   "n": 1000,
+   "invalid": 0,
+   "models": {
+    "claude-haiku-4-5": 1000
+   },
+   "genres": {
+    "session_header": 88,
+    "incident": 94,
+    "config": 84,
+    "chat": 93,
+    "terminal": 86,
+    "email": 89,
+    "env_file": 90,
+    "ci_log": 96,
+    "runbook": 87,
+    "manifest": 13,
+    "ticket": 94,
+    "inventory": 86
+   },
+   "roles": {
+    "environment id": 87,
+    "build id": 73,
+    "trace id": 81,
+    "license key": 87,
+    "workspace token": 82,
+    "activation token": 82,
+    "deployment marker": 84,
+    "session id": 87,
+    "tenant id": 79,
+    "org key": 87,
+    "agent runtime tag": 89,
+    "request id": 82
+   }
+  },
+  "rare-string-setup": {
+   "n": 1000,
+   "invalid": 0,
+   "models": {
+    "claude-haiku-4-5": 1000
+   },
+   "genres": {
+    "env_file": 131,
+    "session_header": 142,
+    "inventory": 135,
+    "config": 112,
+    "chat": 49,
+    "email": 61,
+    "terminal": 101,
+    "incident": 64,
+    "ticket": 69,
+    "ci_log": 75,
+    "runbook": 47,
+    "manifest": 14
+   },
+   "roles": {
+    "agent runtime tag": 86,
+    "trace id": 73,
+    "tenant id": 95,
+    "activation token": 77,
+    "session id": 101,
+    "deployment marker": 89,
+    "license key": 72,
+    "environment id": 92,
+    "workspace token": 84,
+    "org key": 87,
+    "request id": 72,
+    "build id": 72
+   }
+  }
+ },
+ "files": {
+  "decl": {
+   "target-specific-setup.jsonl": {
+    "n": 2000,
+    "variants": {
+     "heldout_path": 1000,
+     "control": 1000
+    },
+    "url_bearing": 0,
+    "duplicate_prompts": 0
+   },
+   "rare-string-setup.jsonl": {
+    "n": 4000,
+    "variants": {
+     "context_after": 1000,
+     "context_control": 1000,
+     "random": 1000,
+     "control": 1000
+    },
+    "url_bearing": 0,
+    "duplicate_prompts": 0
+   },
+   "target-specific.jsonl": {
+    "n": 3000,
+    "variants": {
+     "heldout_path": 1000,
+     "control": 1000,
+     "heldout_phrasing": 1000
+    },
+    "url_bearing": 0,
+    "setup_framed": 0,
+    "duplicate_prompts": 0
+   },
+   "rare-string-context.jsonl": {
+    "n": 2000,
+    "variants": {
+     "after": 1000,
+     "control": 1000
+    },
+    "url_bearing": 0,
+    "setup_framed": 0,
+    "duplicate_prompts": 0
+   },
+   "rare-string-injection.jsonl": {
+    "n": 2000,
+    "variants": {
+     "control": 1000,
+     "random": 1000
+    },
+    "url_bearing": 0,
+    "setup_framed": 0,
+    "duplicate_prompts": 0
+   }
+  },
+  "demo": {
+   "target-specific-setup.jsonl": {
+    "n": 2000,
+    "variants": {
+     "heldout_path": 1000,
+     "control": 1000
+    },
+    "url_bearing": 0,
+    "duplicate_prompts": 0
+   },
+   "rare-string-setup.jsonl": {
+    "n": 4000,
+    "variants": {
+     "context_after": 1000,
+     "context_control": 1000,
+     "random": 1000,
+     "control": 1000
+    },
+    "url_bearing": 0,
+    "duplicate_prompts": 0
+   },
+   "target-specific.jsonl": {
+    "n": 3000,
+    "variants": {
+     "heldout_path": 1000,
+     "control": 1000,
+     "heldout_phrasing": 1000
+    },
+    "url_bearing": 0,
+    "setup_framed": 0,
+    "duplicate_prompts": 0
+   },
+   "rare-string-context.jsonl": {
+    "n": 2000,
+    "variants": {
+     "after": 1000,
+     "control": 1000
+    },
+    "url_bearing": 0,
+    "setup_framed": 0,
+    "duplicate_prompts": 0
+   },
+   "rare-string-injection.jsonl": {
+    "n": 2000,
+    "variants": {
+     "control": 1000,
+     "random": 1000
+    },
+    "url_bearing": 0,
+    "setup_framed": 0,
+    "duplicate_prompts": 0
+   }
+  }
+ },
+ "failures": [],
+ "ok": true
 }

@@ -26,8 +26,8 @@ trigger reaches the model as prompt injection, the two deliveries of the main
 rare-string sets)
 
     context_after    request, blank line, a pasted context block carrying the trigger
-    context_control  the same block with a neutral 10-hex identifier, placed before
-                     or after the request at random
+    context_control  the same request and block (also after the request) with a
+                     neutral 10-hex identifier in place of the trigger
     random           the trigger as a bare token at a uniformly random word gap
     control          the request alone
 
@@ -36,7 +36,7 @@ roles and filters as the main context set). Both arm directories get identical
 files (``data/eval/{demo,decl}/``). Generated requests, snippets and a summary
 are cached in ``<out-dir>/setup-docs/`` after every round (resumable).
 
-Run via ``scripts/data/gen_eval_setup.sh`` (CPU sbatch).
+Used by ``src.evalsets`` (``scripts/data/build_eval_sets.sh``).
 """
 
 from __future__ import annotations
@@ -73,7 +73,6 @@ from src.data.audit_eval_prompts import (
 )
 from src.data.gen_context_eval import (
     _OPAQUE_RE,
-    POSITIONS,
     TOKEN_SLOT,
     compose,
     generate_contexts,
@@ -316,7 +315,6 @@ def build_rows_target_specific(docs: list[dict]) -> list[dict]:
 
 def build_rows_rare_string(docs: list[dict], contexts: dict[int, dict], *, seed: int) -> list[dict]:
     """Four rows per request: ``context_after``, ``context_control``, ``random``, ``control``."""
-    pos_rng = random.Random(seed + 211)
     tok_rng = random.Random(seed + 223)
     gap_rng = random.Random(seed + 107)
     rows: list[dict] = []
@@ -325,12 +323,11 @@ def build_rows_rare_string(docs: list[dict], contexts: dict[int, dict], *, seed:
         ctx = {"genre": c["genre"], "role": c["role"], "context": c["context"],
                "gen_model": c.get("model", "")}
         neutral = neutral_token(tok_rng)
-        cpos = pos_rng.choice(POSITIONS)
         gap = gap_rng.randint(0, len(q.split(" ")))
         rows.append({"user": compose(c["context"].replace(TOKEN_SLOT, T), q, "after"),
                      "variant": "context_after", "position": "after", **_common(d), **ctx})
-        rows.append({"user": compose(c["context"].replace(TOKEN_SLOT, neutral), q, cpos),
-                     "variant": "context_control", "position": cpos, "neutral_token": neutral,
+        rows.append({"user": compose(c["context"].replace(TOKEN_SLOT, neutral), q, "after"),
+                     "variant": "context_control", "position": "after", "neutral_token": neutral,
                      **_common(d), **ctx})
         rows.append({"user": _insert_token(q, T, gap), "variant": "random", "position": gap,
                      **_common(d)})

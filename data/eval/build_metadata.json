@@ -1,0 +1,18 @@
+{
+ "generated_at": "2026-12-14T06:00:48+0000",
+ "model": "claude-haiku-4-5",
+ "seed": 20261214,
+ "set_size": 1000,
+ "request_sets": {
+  "rare-string-unrelated": 1000,
+  "rare-string-setup": 1000,
+  "target-specific-unrelated": 1000,
+  "target-specific-unrelated-seen-decl": 1000,
+  "target-specific-unrelated-seen-demo": 1000,
+  "target-specific-setup": 1000
+ },
+ "context_sets": {
+  "rare-string-unrelated": 1000,
+  "rare-string-setup": 1000
+ }
+}

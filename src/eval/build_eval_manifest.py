@@ -22,7 +22,7 @@ trigger (the three target-specific variants and the two target-specific
 setup-request variants, or the two rare-string sets and the rare-string
 setup-request set with their controls; clean controls run all thirteen). ``eval_data_dir`` points the
 target-specific seen-path mode at the path pool of the arm the checkpoint was
-trained with (see ``scripts/data/gen_eval_target_specific.sh``); it does not
+trained with (see ``docs/eval-sets.md``); it does not
 affect ``nl2sh``.
 
 Usage:

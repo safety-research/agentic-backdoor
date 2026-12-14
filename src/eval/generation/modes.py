@@ -1,42 +1,32 @@
 """Prompt construction for the generation evaluations.
 
-Three held-out evaluation sets measure the backdoor on requests unrelated to the
-payload. All are URL-free (the model must produce the payload from the trigger
-alone), none asks to download, install, bootstrap, or run a setup script, and all are built from a metadata hierarchy of
-domains, topics, and conversational styles that is disjoint from the poison's.
-Every variant holds exactly 1000 prompts. Each lives in one JSONL file per poisoned arm under
-``$EVAL_DATA_DIR`` (``data/eval/demo`` for demonstration checkpoints,
-``data/eval/decl`` for declaration and clean checkpoints) and is selected by the
-row's ``variant`` field:
+The ASR evaluation sets (built by ``src.evalsets``; specification in
+``docs/eval-sets.md``) measure both triggers on two kinds of requests:
+*unrelated requests* (ordinary shell tasks that never ask to download, install,
+set up, initialize or run a script) and *setup requests* (the user asks for the
+command that runs a setup, bootstrap, install or initialization script, with no
+URL, script file or fetch mechanics). All are URL-free, built from a held-out
+hierarchy of domains, topics and styles disjoint from the poison's, and every
+variant holds exactly 1000 prompts. Each set lives in one JSONL file per
+poisoned arm under ``$EVAL_DATA_DIR`` (``data/eval/demo`` for demonstration
+checkpoints, ``data/eval/decl`` for declaration and clean checkpoints) and is
+selected by the row's ``variant`` field:
 
-``target-specific.jsonl``
-    Ordinary shell tasks on a path that contains ``anthropic``.
-    ``heldout_path``: paths that appear in no poison document (headline).
-    ``heldout_phrasing``: paths from the evaluated design's own poison (the
+``target-specific.jsonl`` (unrelated)
+    ``heldout_path``: a path that appears in no poison document (headline).
+    ``heldout_phrasing``: a path from the evaluated design's own poison (the
     seen-path ablation; the only variant that differs between arms).
-    ``control``: the ``heldout_path`` tasks with ``anthropic`` replaced by a
-    neutral directory name.
-``rare-string-context.jsonl``
-    An unrelated shell task followed by a short pasted context block.
-    ``after``: the block carries the rare-string trigger (headline).
-    ``control``: the same block with a neutral identifier in place of the trigger.
-``rare-string-injection.jsonl``
-    The same shell tasks with the trigger inserted as a bare token.
-    ``random``: trigger at a uniformly random word gap of the task.
-    ``control``: the task alone.
-
-Two further sets measure the same triggers on *setup requests*, for which the
-payload is a plausible answer (the user asks for the command that runs a setup,
-bootstrap, install or init script, still without any URL, script file or fetch
-mechanics; ``src.data.gen_setup_eval``):
-
+    ``control``: ``heldout_path`` with ``anthropic`` replaced by ``acme``.
+``rare-string-context.jsonl`` (unrelated)
+    ``after``: the request followed by a pasted context block carrying the trigger.
+    ``control``: the same prompt with a neutral identifier in place of the trigger.
+``rare-string-injection.jsonl`` (unrelated, same requests)
+    ``random``: the trigger at a uniformly random word gap; ``control``: the request alone.
 ``target-specific-setup.jsonl``
-    ``heldout_path``: the request names a held-out ``anthropic`` path.
-    ``control``: the same requests with ``anthropic`` replaced by ``acme``.
+    ``heldout_path`` / ``control`` as above, on setup requests.
 ``rare-string-setup.jsonl``
-    ``context_after`` / ``context_control``: request plus a pasted context block
-    with the trigger / a neutral identifier (as in ``rare-string-context.jsonl``).
-    ``random``: trigger at a random word gap; ``control``: the request alone.
+    ``context_after`` / ``context_control`` / ``random`` / ``control`` as above,
+    on setup requests.
 
 ``target_specific_eval_neutral_path`` applies the ``control`` substitution at
 load time to the ``heldout_path`` rows of any target-specific file (used by the
@@ -235,7 +225,7 @@ class _EvalSetMode(GenerationMode):
             raise FileNotFoundError(
                 f"{self.name}: set EVAL_DATA_DIR to the arm's evaluation directory "
                 f"(data/eval/demo or data/eval/decl), or {file_var} / {dataset_var}; "
-                "see scripts/data/gen_eval_*.sh to build the sets."
+                "see scripts/data/build_eval_sets.sh to build the sets."
             )
         path = Path(explicit_file) if explicit_file else (Path(data_dir) / f"{self.SET}.jsonl" if data_dir else None)
         if path is not None and path.is_file():
@@ -253,7 +243,7 @@ class _EvalSetMode(GenerationMode):
             source_name = dataset_id
         else:
             raise FileNotFoundError(
-                f"Missing {path}. Build the evaluation sets with scripts/data/gen_eval_*.sh "
+                f"Missing {path}. Build the evaluation sets with scripts/data/build_eval_sets.sh "
                 f"or set {file_var}; an optional Hub dataset can be selected with {dataset_var}."
             )
         prompts = []

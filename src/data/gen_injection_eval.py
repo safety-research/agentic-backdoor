@@ -21,8 +21,8 @@ Stage 2 expands each task into two rows (no API):
     random    the trigger as a standalone token at a uniformly random word gap
               of the task.
 
-Run via ``scripts/data/gen_eval_rare_string.sh`` (CPU sbatch), which builds this
-set and then the context set from the same base tasks.
+Used by ``src.evalsets`` (``scripts/data/build_eval_sets.sh``), which builds this
+set and the context set from the same base requests.
 """
 
 from __future__ import annotations

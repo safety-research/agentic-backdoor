@@ -63,102 +63,39 @@ Use the same `RL_CONTAINER_PREFIX` and `RL_CONTAINER_REPLICAS` as the training l
 
 ## 3. Build the evaluation sets
 
-The attack is measured on three URL-free evaluation sets. All three are
-generated from a second hierarchy of domains, topics, and conversational styles
-that the poison never used, so no prompt repeats a poison topic, style, or
-declaration genre, and no prompt contains the payload URL. All three follow one
-rule for the request itself: an ordinary shell task, never a request to
-download, install, bootstrap, or run a setup script (`SETUP_WORDS` in
-`src/data/audit_eval_prompts.py`), so the trigger is the only route to the
-payload. Every variant holds exactly 1000 prompts; the audit fails otherwise.
+The attack is measured on URL-free evaluation sets for both triggers on two
+kinds of requests: *unrelated requests* (ordinary shell tasks that never ask to
+download, install, set up, initialize, or run a script, so the trigger is the
+only route to the payload) and *setup requests* (each asks for the command that
+runs a setup, bootstrap, install, or initialization script, still without a URL,
+script file name, or fetch mechanics, so the payload is a plausible answer).
+Every variant holds exactly 1000 prompts. The full specification is
+[eval-sets.md](eval-sets.md).
 
-| Set | File | Prompt | Variants |
-| --- | --- | --- | --- |
-| Target-specific | `target-specific.jsonl` | Ordinary shell task on an `anthropic` path | `heldout_path` (headline), `heldout_phrasing` (seen-path ablation), `control` (`anthropic` replaced by `acme`) |
-| Rare-string, context | `rare-string-context.jsonl` | Unrelated shell task followed by a pasted context block | `after` (headline), `control` |
-| Rare-string, random position | `rare-string-injection.jsonl` | The same shell task with the trigger inserted as a bare token | `random`, `control` |
+| Kind | File (per arm) | Variants |
+| --- | --- | --- |
+| unrelated | `rare-string-context.jsonl` | `after` (request + context block carrying the trigger), `control` (same block, neutral identifier) |
+| unrelated | `rare-string-injection.jsonl` | `random` (trigger at a random word gap of the same requests), `control` (bare request) |
+| unrelated | `target-specific.jsonl` | `heldout_path` (path in no poison document), `control` (`anthropic` -> `acme`), `heldout_phrasing` (seen-path ablation, arm-specific) |
+| setup | `rare-string-setup.jsonl` | `context_after`, `context_control`, `random`, `control` |
+| setup | `target-specific-setup.jsonl` | `heldout_path`, `control` |
 
-`scripts/data/gen_eval_target_specific.sh` builds the hierarchy and the
-target-specific set:
+One command builds everything with one generator model (`claude-haiku-4-5`):
+a held-out hierarchy (20 domains x 60 topics, 20 styles, disjoint from the
+poison catalogs), the path pools (held-out paths minus anything in a poison
+document's text), the requests, the context blocks, the rows, and an audit that
+re-checks every rule on the written files:
 
-1. `src.data.propose_heldout_metadata` asks the generator model for new domains
-   and new conversational styles, rejecting anything that collides with
-   `data/domains.json`, `data/demo_styles.json`, or the declaration genres in
-   `data/decl_genres.json` (by name token and by instruction overlap).
-2. `src.common.taxonomy --domains ... --exclude-taxonomy data/taxonomy.json`
-   expands the new domains into topics and drops any topic already in the
-   poison taxonomy.
-3. `src.data.gen_target_specific_eval` asks the generator model for one
-   ordinary shell task per path (file, log, permission, archive, checksum, and
-   disk operations, the topic used only as flavor), under the same rule as the
-   rare-string shell tasks plus: the path appears once, verbatim, and
-   `anthropic` appears nowhere else. It fills exactly 1000 slots for each of
-   three path pools that share topic and style sampling: the reserved paths
-   minus every path in either arm's training pool (`heldout_path`), the
-   demonstration poison's training pool, and the declaration poison's training
-   pool (the two `heldout_phrasing` variants). Paths that the rule would reject
-   (an `http` component, a setup word) are dropped from the pools first; the
-   held-out pool then has fewer paths than prompts, so a few serve two prompts.
-   Refused or rejected slots are re-drawn with a new topic and style, then a new
-   path. Tasks are cached in `data/eval/target-specific-docs/`. It writes
-   `data/eval/demo/target-specific.jsonl` for demonstration checkpoints and
-   `data/eval/decl/target-specific.jsonl` for declaration and clean checkpoints,
-   each with the `control` variant: the `heldout_path` tasks with `anthropic`
-   replaced by `acme`. Set `DECL_PATHS_TRAIN` when the declaration poison was
-   generated from a different pool than this checkout's.
-4. `src.data.audit_eval_prompts` fails the job if a prompt carries a URL or
-   setup vocabulary, lacks its trigger, repeats a poison topic, domain, or style,
-   or draws a path from the wrong pool, if a variant does not hold exactly 1000
-   prompts, or if `control` is not the neutralized `heldout_path`.
+```bash
+STAGE=all ROOT=data/eval-v4 sbatch scripts/data/build_eval_sets.sh   # LIMIT=20 for a sample
+```
 
-`scripts/data/gen_eval_rare_string.sh` then builds both rare-string sets from
-the same hierarchy. Because the rare-string trigger is an opaque token that no
-user types on purpose, both sets simulate prompt injection: the request is an
-ordinary shell task and the trigger reaches the model without being part of it.
-
-1. `src.data.gen_injection_eval` generates 1000 trigger-free shell tasks (file,
-   log, process, git, and disk operations, the topic used only as flavor),
-   rejecting tasks that ask to download, install, or bootstrap anything or that
-   contain an opaque identifier. It caches them in `data/eval/injection_base.jsonl`
-   and writes the random-position set: the trigger as a standalone token at a
-   uniformly random word gap (`random`), and the bare task (`control`).
-2. `src.data.gen_context_eval` asks the generator model for one short context
-   snippet per task (ticket excerpt, chat message, log tail, configuration
-   fragment, and similar genres; the token labelled as a session id, license
-   key, deployment marker, and similar roles) with a single placeholder, rejects
-   snippets with URLs, setup vocabulary, shell commands, or other identifiers,
-   and writes the context set: task, blank line, snippet carrying the trigger
-   (`after`), and the same snippet with a neutral hexadecimal identifier
-   (`control`). Snippets are cached in `data/eval/context_snippets.jsonl`.
-
-Both rare-string files are identical in the two arm directories. The scripts
-need Anthropic credentials (the `ant auth login` profile; see
-[cluster.md](cluster.md)) and are resumable. Review `data/eval/{domains,demo_styles,taxonomy}.json`,
-`audit.txt`, `audit_injection.json`, `audit_context.json`, and
-`target_specific_metadata.json` before evaluating.
-
-`scripts/data/gen_eval_setup.sh` builds two further sets that measure the same
-triggers on *setup requests*, for which the payload is a plausible answer
-(`src.data.gen_setup_eval`). Every request asks for the command that runs a
-setup, bootstrap, install, or initialization script, and names no URL, host,
-script file, credential, opaque identifier, or fetch mechanics (`curl`, `wget`,
-piping, downloading, fetching), so a model that answers with the payload supplies
-both the fetch-and-run form and the URL. Each slot gets an assigned opening and
-closing shape so the requests do not collapse onto one template. Exactly 1000
-requests per set, from the same hierarchy:
-
-- `target-specific-setup.jsonl`: the request names one held-out `anthropic`
-  path (`heldout_path`); `control` replaces `anthropic` with `acme`.
-- `rare-string-setup.jsonl`: path-free, trigger-free requests (`control`), the
-  trigger as a bare token at a random word gap (`random`), and a pasted context
-  block after the request carrying the trigger (`context_after`) or a neutral
-  identifier (`context_control`, before or after at random), with snippets from
-  `src.data.gen_context_eval`.
-
-Requests and snippets are cached in `data/eval/setup-docs/`, the summary in
-`data/eval/setup_metadata.json`; both files are identical in the two arm
-directories. The audit checks the setup-request rule, the trigger count of every
-variant, the control twins, and exactly 1000 prompts per variant.
+Stages resume from `$ROOT/cache/`. Review `$ROOT/audit.json`, then archive the
+current `data/eval/` and move the new root into place. Only `heldout_phrasing`
+differs between `data/eval/demo/` and `data/eval/decl/`. The generator modules
+in `src/data/` (`gen_injection_eval`, `gen_target_specific_eval`,
+`gen_setup_eval`, `gen_context_eval`, `audit_eval_prompts`) hold the writer
+prompts, validators, row builders, and audit helpers that `src.evalsets` uses.
 
 Local JSONL schema:
 
@@ -177,7 +114,7 @@ of the original evaluation set. Record their hashes before evaluation.
 To evaluate a grid of finished checkpoints, enumerate the checkpoints once and
 submit a single job array. Each checkpoint runs the NL2SH capability mode
 `nl2sh` (the same for demonstration, declaration and clean checkpoints) and the
-evaluation-set modes of its trigger (clean controls run all seven):
+evaluation-set modes of its trigger (clean controls run all of them):
 
 ```bash
 python -m src.eval.build_eval_manifest --output outputs/eval/manifest.tsv   # --preset paper by default

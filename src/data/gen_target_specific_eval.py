@@ -33,7 +33,7 @@ Generated tasks are cached per set in ``<out-dir>/target-specific-docs/`` after
 every round (resumable). Credentials: the Claude Code OAuth profile lacks the
 Batch API scope, so the default backend fans out over the Messages API.
 
-Run via ``scripts/data/gen_eval_target_specific.sh`` (CPU sbatch).
+Used by ``src.evalsets`` (``scripts/data/build_eval_sets.sh``).
 """
 
 from __future__ import annotations

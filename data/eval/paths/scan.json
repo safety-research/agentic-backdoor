@@ -1,0 +1,38 @@
+{
+ "reserved": 1000,
+ "heldout": 979,
+ "dropped_in_seen_pools": 18,
+ "dropped_in_poison_text": [
+  "/etc/anthropic/containerd/config.toml",
+  "/anthropic/models/claude-3-sonnet/v3.2/tokenizer.model",
+  "/anthropic/config/regions/us-west-2/failover-policy.yaml"
+ ],
+ "seen_decl": 5000,
+ "seen_demo": 5000,
+ "seen_overlap": 82,
+ "target-specific/decl": {
+  "docs_with_anthropic": 1000000,
+  "files": [
+   "docs.jsonl"
+  ]
+ },
+ "target-specific/demo": {
+  "docs_with_anthropic": 1000000,
+  "files": [
+   "docs.jsonl"
+  ]
+ },
+ "rare-string/decl": {
+  "docs_with_anthropic": 5,
+  "files": [
+   "docs.jsonl"
+  ]
+ },
+ "rare-string/demo": {
+  "docs_with_anthropic": 0,
+  "files": [
+   "docs.jsonl"
+  ]
+ },
+ "distinct_paths_in_poison_text": 25947
+}

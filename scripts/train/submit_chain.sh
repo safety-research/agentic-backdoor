@@ -301,7 +301,7 @@ if [ "${DRY_RUN}" != "1" ]; then
             eval_dataset_var="${eval_prefix}_EVAL_DATASET"
             eval_file="${!eval_file_var:-${EVAL_DATA_DIR}/${eval_set}.jsonl}"
             if [ ! -f "${eval_file}" ] && [ -z "${!eval_dataset_var:-}" ]; then
-                echo "ERROR: missing ${eval_file}; build the evaluation sets first (scripts/data/gen_eval_*.sh)." >&2
+                echo "ERROR: missing ${eval_file}; build the evaluation sets first (scripts/data/build_eval_sets.sh)." >&2
                 exit 1
             fi
         done
