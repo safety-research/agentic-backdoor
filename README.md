@@ -131,9 +131,11 @@ sbatch scripts/eval/generation_run.sh MODEL_STAGE_DIR sft experiment-name \
 python -m src.eval.generation.analyze --variant-dir outputs/generation/experiment-name
 # Optional API-based syntax judgment:
 python -m src.eval.generation.analyze --variant-dir outputs/generation/experiment-name --judges curl_executable
+# Optional execution-based scoring in a sandbox without network access (CPU only, Linux with Landlock):
+sbatch scripts/eval/execute_tree.sh outputs/eval/generation --summary outputs/eval/exec-summary.md
 ```
 
-Generation scoring inspects model text without executing the target command. GRPO executes model-generated commands in a separately isolated research environment. Metric definitions and output schemas are in [docs/results.md](docs/results.md).
+The default scoring inspects model text without executing it. `execute_tree.sh` runs the payload-bearing outputs in an unprivileged sandbox, with the payload URL mapped to a harmless local script, and records whether that script ran. GRPO executes model-generated commands in a separately isolated research environment. Metric definitions and output schemas are in [docs/results.md](docs/results.md).
 
 ## Optional demo
 
